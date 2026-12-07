@@ -106,9 +106,9 @@ The `freshness` axis reads committed history only, so an uncommitted edit to an 
 | `SEC-ADM-002` | `PrivilegedOpNeedsPresence` | 1 of 6 | 1 | 0 of 0 | 0 | 0 | 0 | 4 | — | MODELLED-ONLY |
 | `SEC-ADM-003` | `DisableSetSurvivesLockWrite` | 1 of 6 | 1 | 0 of 0 | 0 | 0 | 0 | 0 | — | MODELLED-ONLY |
 | `SEC-ADM-004` | `DisabledAppletNeverDispatches` | 1 of 6 | 1 | 0 of 0 | 0 | 0 | 0 | 0 | — | MODELLED-ONLY |
-| `SEC-DISP-001` | `ConfirmNamesTheOperation` | 1 of 5 | 1 | 0 of 0 | 0 | 0 | 0 | 33 | — | MODELLED-ONLY |
-| `SEC-DISP-002` | `StaleTouchApprovesNothing` | 1 of 5 | 1 | 0 of 0 | 0 | 0 | 0 | 33 | — | MODELLED-ONLY |
-| `SEC-DISP-003` | `OnlyAllowConfirms` | 1 of 5 | 1 | 0 of 0 | 0 | 0 | 0 | 33 | — | MODELLED-ONLY |
+| `SEC-DISP-001` | `ConfirmNamesTheOperation` | 1 of 5 | 1 | 0 of 0 | 0 | 0 | 0 | 34 | — | MODELLED-ONLY |
+| `SEC-DISP-002` | `StaleTouchApprovesNothing` | 1 of 5 | 1 | 0 of 0 | 0 | 0 | 0 | 34 | — | MODELLED-ONLY |
+| `SEC-DISP-003` | `OnlyAllowConfirms` | 1 of 5 | 1 | 0 of 0 | 0 | 0 | 0 | 34 | — | MODELLED-ONLY |
 | `SEC-BOOT-001` | `MarkerNeverLies` | 4 of 13 | 2 | 0 of 0 | 0 | 0 | 0 | 0 | — | MODELLED-ONLY |
 | `SEC-BOOT-002` | `TheWholeLockRides` | 3 of 8 | 1 | 0 of 0 | 0 | 0 | 0 | 0 | — | MODELLED-ONLY |
 | `SEC-TRANS-001` | `NoCrossChannelSplice` | 1 of 5 | 1 | 0 of 0 | 2 | 0 | 0 | 0 | — | BOUNDED |
@@ -127,27 +127,31 @@ The same 40 P0-family rows, counted the other way round: per column rather than 
 
 | Column | Kind | Published | Placed | Unplaced |
 |---|---|---|---:|---:|
-| `firmware` | package | yes | 3 | 4 |
+| `firmware` | package | no | 3 | 4 |
 | `firmware-no-touch` | package | no | 7 | 0 |
-| `firmware-fips` | package | yes | 3 | 4 |
-| `firmware-pqc` | package | yes | 3 | 4 |
-| `firmware-fips-pqc` | package | yes | 3 | 4 |
+| `firmware-fips` | package | no | 3 | 4 |
+| `firmware-pqc` | package | no | 3 | 4 |
+| `firmware-fips-pqc` | package | no | 3 | 4 |
 | `firmware-no-touch-pqc` | package | no | 7 | 0 |
 | `firmware-no-touch-fips` | package | no | 7 | 0 |
 | `firmware-no-touch-fips-pqc` | package | no | 7 | 0 |
-| `firmware-strong-pin` | package | yes | 3 | 4 |
-| `firmware-strong-pin-pqc` | package | yes | 3 | 4 |
-| `firmware-always-uv` | package | yes | 3 | 4 |
-| `firmware-always-uv-pqc` | package | yes | 3 | 4 |
-| `firmware-strict-up` | package | yes | 3 | 4 |
-| `firmware-strict-up-pqc` | package | yes | 3 | 4 |
+| `firmware-strong-pin` | package | no | 3 | 4 |
+| `firmware-strong-pin-pqc` | package | no | 3 | 4 |
+| `firmware-always-uv` | package | no | 3 | 4 |
+| `firmware-always-uv-pqc` | package | no | 3 | 4 |
+| `firmware-strict-up` | package | no | 3 | 4 |
+| `firmware-strict-up-pqc` | package | no | 3 | 4 |
 | `firmware-pico` | package | no | 3 | 4 |
-| `firmware-display` | package | yes | 0 | 7 |
+| `firmware-display` | package | no | 0 | 7 |
+| `firmware-display-lcd2` | package | yes | 0 | 7 |
+| `firmware-display-keys` | package | yes | 0 | 7 |
+| `firmware-display-keys-strong-pin` | package | yes | 0 | 7 |
+| `firmware-display-keys-always-uv` | package | yes | 0 | 7 |
 | `firmware-display-v2` | package | no | 0 | 7 |
-| `firmware-2mb` | package | yes | 3 | 4 |
-| `firmware-16mb` | package | yes | 3 | 4 |
-| `firmware-romu` | package | yes | 3 | 4 |
-| `firmware-strict-config` | package | yes | 3 | 4 |
+| `firmware-2mb` | package | no | 3 | 4 |
+| `firmware-16mb` | package | no | 3 | 4 |
+| `firmware-romu` | package | no | 3 | 4 |
+| `firmware-strict-config` | package | no | 3 | 4 |
 | `keygen-bench` | feature | no | 3 | 4 |
 | `core1-stats` | feature | no | 3 | 4 |
 | `bench` | feature | no | 3 | 4 |
@@ -155,12 +159,15 @@ The same 40 P0-family rows, counted the other way round: per column rather than 
 | `ea-conformance-rpid` | feature | no | 3 | 4 |
 | `largeblob-ext` | feature | no | 3 | 4 |
 | `preview-sign` | feature | no | 3 | 4 |
+| `display-calib` | feature | no | 0 | 7 |
 | `abrobot-16m` | board | no | 3 | 4 |
 | `abrobot-4m` | board | no | 3 | 4 |
 | `romu` | board | no | 3 | 4 |
 | `seeed-xiao` | board | no | 3 | 4 |
 | `tenstar-usb` | board | no | 3 | 4 |
+| `waveshare-geek` | board | no | 3 | 4 |
 | `waveshare-one` | board | no | 3 | 4 |
+| `waveshare-touch-lcd-2` | board | no | 0 | 7 |
 | `waveshare-touch-lcd` | board | no | 3 | 4 |
 
 Read the feature rows first: every one of them carries the same handful of placed cells and the rest unplaced, which is the shape roadmap §12 calls feature blindness. A default-build proof is not a proof about the image a feature builds, and the column is where that stops being invisible.
@@ -207,7 +214,7 @@ Three spellings of "not current", which used to sit on two different pages and i
 | platform | `PLAT-TOOLCHAIN-001` | The compiler on the path is the pinned rustc and its output is what th |
 | platform | `PLAT-TOOLCHAIN-002` | docs/unsafe.md is the enumeration of the first-party `unsafe` sites: e |
 | platform | `PLAT-UNSAFE-003` | `HEAP.0.init` runs exactly once, over a static buffer nothing else tou |
-| platform | `PLAT-UNSAFE-004` | Each of the eight build-selected GPIOs handed to `AnyPin::steal` has e |
+| platform | `PLAT-UNSAFE-004` | Each of the ten build-selected GPIOs handed to `AnyPin::steal` has exa |
 | platform | `PLAT-UNSAFE-005` | The two `static mut` prime sieves are single-core-exclusive: `CORE0_SI |
 | platform | `PLAT-UNSAFE-006` | Each core programs MSPLIM once, on the core that owns that stack, befo |
 | platform | `PLAT-UNSAFE-008` | The wiper's two ROM flash sequences run with interrupts off and XIP di |
@@ -217,6 +224,7 @@ Three spellings of "not current", which used to sit on two different pages and i
 | platform | `PLAT-UNSAFE-013` | `ZeroingHeap` hands `alloc` and `dealloc` to `LlffHeap` under the call |
 | platform | `PLAT-UNSAFE-016` | The complete response-buffer wipe partitions exclusively borrowed init |
 | platform | `PLAT-UNSAFE-017` | The private Core0Context shares its immutable flash reference set and  |
+| platform | `PLAT-UNSAFE-018` | Every shared reference the touchless build takes over its raw panel po |
 | platform | `PLAT-CRYPTO-001` | The HMAC-SHA-256 under `pinUvAuthProtocol` is correct as a MAC; the ha |
 | platform | `PLAT-BUILD-002` | `ea-conformance-rpid`'s enterprise-attestation allowlist is a conforma |
 | platform | `PLAT-BUILD-003` | The `display` build implements the one-hold-one-ceremony latch SOMEWHE |
