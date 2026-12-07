@@ -131,7 +131,9 @@ pub(crate) enum Button {
 impl Button {
     fn sample(&mut self) -> bool {
         match self {
-            Button::Bootsel(bootsel) => is_bootsel_pressed(bootsel.reborrow()),
+            Button::Bootsel(bootsel) => {
+                crate::trustzone::mpu::with_flash_code(|| is_bootsel_pressed(bootsel.reborrow()))
+            }
             Button::Gpio(button, active_high) => {
                 if *active_high {
                     button.is_high()
