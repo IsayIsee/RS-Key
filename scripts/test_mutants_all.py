@@ -21,9 +21,13 @@ Each rule, the arm that falls when it is deleted, and in which direction:
 * an entry outside a `[class] reason` line — `..._an_entry_needs_a_class`;
 * `:LINE:COL` is dropped before comparing — the control itself, whose survivors
   sit at other lines than the file's entries;
+* whole-file shards cover the roster exactly once and keep repeated names
+  together — `..._keep_every_file_and_its_repeated_baseline_names_together`;
 * `--in-diff` reads the working tree AND the files git has never seen, exits 2
   on a survivor and 0 on none, and a list that failed is not "none" — the
   `in_diff` cases.
+* singular and plural summaries reach both script rows; missing and zero-test
+  summaries still fail — the `singular_summary` and summary-refusal cases.
 """
 
 import os
@@ -38,9 +42,12 @@ SCRIPT = ROOT / "scripts" / "mutants-all.sh"
 
 #: The stand-in. It records what it was asked, answers `--list` from a fixture
 #: roster (`diff-list` under `--in-diff`), and for a run copies the fixture
-#: outcomes into `--output` and prints the fixture summary. Exits 2, as the real
-#: one does when a mutant survives, so the script's `|| true` is exercised.
+#: outcomes into `--output` and prints the fixture summary, with the real
+#: tool's exit codes for survivors and timeouts.
 FAKE = """#!/usr/bin/env bash
+for rsk_profile_var in CARGO_PROFILE_TEST_OPT_LEVEL CARGO_PROFILE_TEST_DEBUG CARGO_PROFILE_TEST_DEBUG_ASSERTIONS CARGO_PROFILE_TEST_OVERFLOW_CHECKS; do
+  printenv "$rsk_profile_var" || echo unset
+done > "$FAKE/build-profile"
 printf '%s\\n' "$@" > "$FAKE/argv"
 out="" list=0 diff=""
 while [ $# -gt 0 ]; do
@@ -52,6 +59,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 if [ "$list" = 1 ]; then
+  cp "$FAKE/argv" "$FAKE/list-argv"
   [ -e "$FAKE/list-fails" ] && { echo "error: could not parse the diff" >&2; exit 1; }
   if [ -n "$diff" ]; then cat "$FAKE/diff-list"; else cat "$FAKE/list"; fi
   exit 0
@@ -65,12 +73,14 @@ if [ -e "$FAKE/doc-only-mutant" ]; then
     kind=caught
   fi
   cp "$FAKE/doc-only-mutant" "$out/mutants.out/$kind.txt"
-  echo "1 mutants tested in 1s: 1 $kind"
+  echo "1 mutant tested in 1s: 1 $kind"
   exit 2
 fi
 cp "$FAKE"/out/*.txt "$out/mutants.out/"
 cat "$FAKE/summary" 2>/dev/null
-exit 2
+[ ! -e "$FAKE/run-fails" ] || exit 70
+[ ! -s "$out/mutants.out/timeout.txt" ] || exit 3
+[ ! -s "$out/mutants.out/missed.txt" ] || exit 2
 """
 
 #: The fixture crate's one source file, and the mutants the fake reports in it,
@@ -197,6 +207,33 @@ def test_the_control_passes(tree):
     assert "every survivor of shard 1/1 is accepted" in out
 
 
+@pytest.mark.parametrize("in_diff", [False, True])
+def test_one_caught_mutant_has_a_singular_summary_through_both_rows(tree, in_diff):
+    tree.accept("# no accepted survivors\n")
+    tree.outcomes(caught=[H])
+    tree.summary("1 mutant tested in 1s: 1 caught")
+    (tree.fake / "diff-list").write_text(f"{H}\n")
+    code, out = tree.run(*(("--in-diff", "HEAD") if in_diff else ()))
+    assert code == 0, out
+    assert "1 mutant tested in 1s: 1 caught" in out
+
+
+@pytest.mark.parametrize("in_diff", [False, True])
+def test_generated_font_data_uses_the_generator_oracle_in_both_selections(tree, in_diff):
+    args = ()
+    if in_diff:
+        (tree.fake / "diff-list").write_text(f"{F}\n")
+        tree.outcomes(caught=[F])
+        tree.summary("1 mutant tested in 1s: 1 caught")
+        args = ("--in-diff", "HEAD")
+    code, out = tree.run(*args)
+    assert code == 0, out
+    for file in ("argv", "list-argv"):
+        argv = (tree.fake / file).read_text().splitlines()
+        exclusions = [argv[i + 1] for i, arg in enumerate(argv) if arg == "-e"]
+        assert exclusions == ["**/kani.rs", "**/*_kani.rs", "**/third_party/ibm-plex/font_data.rs"]
+
+
 def test_an_unbounded_native_host_is_refused_through_the_shard_row(tree):
     uname = tree.fake / "bin/uname"
     uname.write_text("#!/usr/bin/env bash\necho Darwin\n")
@@ -212,6 +249,41 @@ def test_the_shard_row_cannot_increase_mutation_concurrency(tree):
     assert code == 0, out
     argv = (tree.fake / "argv").read_text().splitlines()
     assert argv[argv.index("-j") + 1] == "1"
+
+
+def test_mutation_builds_optimize_speed_and_keep_runtime_checks(tree):
+    code, out = tree.run(CARGO_PROFILE_TEST_OPT_LEVEL="0", CARGO_PROFILE_TEST_DEBUG="2",
+                         CARGO_PROFILE_TEST_DEBUG_ASSERTIONS="false",
+                         CARGO_PROFILE_TEST_OVERFLOW_CHECKS="false")
+    assert code == 0, out
+    assert (tree.fake / "build-profile").read_text().splitlines() == ["3", "0", "true", "true"]
+
+
+def test_broad_shards_keep_every_file_and_its_repeated_baseline_names_together(tree):
+    filler = [f"crates/rsk-a/src/fill{i % 4}.rs:{i}:1: replace fill{i} -> bool with true"
+              for i in range(10000)]
+    roster = [F, G1, G2, H, ELSEWHERE] + filler
+    tree.roster(roster)
+    owners = {}
+    for shard in range(1, 5):
+        code, out = tree.run(MUTANTS_SHARD=f"{shard}/4")
+        assert code == 0, out
+        argv = (tree.fake / "argv").read_text().splitlines()
+        assert "--shard" not in argv and "--sharding" not in argv
+        selected = [argv[i + 1] for i, arg in enumerate(argv) if arg == "-f"]
+        assert selected
+        for path in selected:
+            assert path not in owners, "one file's baseline counts must not span shards"
+            owners[path] = shard
+        listed = (tree.fake / "list-argv").read_text().splitlines()
+        assert "--shard" not in listed and "-f" not in listed
+    assert set(owners) == {line.split(":", 1)[0] for line in roster}
+
+
+def test_a_broad_shard_without_an_assigned_file_is_an_apparatus_failure(tree):
+    code, out = tree.run(MUTANTS_SHARD="64/64")
+    assert code == 1, out
+    assert "has no source files" in out
 
 
 @pytest.mark.parametrize("memory,swap", [("max", "0"), ("4294967297", "0"),
@@ -232,6 +304,7 @@ def test_the_container_launcher_enforces_the_whole_tree_limit(tree):
     docker = tree.fake / "bin/docker"
     docker.write_text("#!/usr/bin/env bash\n"
                       "if [ \"$1\" = image ]; then printf 'nixos/nix@sha256:%064d\\n' 0; exit 0; fi\n"
+                      "if [ \"$1\" = cp ]; then mkdir -p \"$3/mutants.out\"; exit 0; fi\n"
                       "if [ \"$1\" != create ]; then exit 0; fi\n"
                       "printf '%s\\n' \"$@\" > \"$FAKE/docker-argv\"\n"
                       "while [ $# -gt 0 ]; do\n"
@@ -244,10 +317,16 @@ def test_the_container_launcher_enforces_the_whole_tree_limit(tree):
     assert done.returncode == 0, done.stderr
     argv = (tree.fake / "docker-argv").read_text().splitlines()
     for flag in ["--memory=4g", "--memory-swap=4g", "--cpus=2", "--pids-limit=256",
-                 "--cap-drop=ALL", "--security-opt=no-new-privileges", "--init"]:
+                 "--cap-drop=ALL", "--cap-add=CHOWN", "--cap-add=DAC_OVERRIDE",
+                 "--security-opt=no-new-privileges", "--init"]:
         assert flag in argv, f"the actual launcher must enforce {flag}"
     assert argv[argv.index("--name") + 1] == "rsk-mutants-safe"
-    assert argv[-2:] == ["-c", "./scripts/mutants-all.sh"]
+    assert not any("dst=/work" in arg for arg in argv)
+    command = [line.strip() for line in argv[argv.index("sh"):]]
+    assert command[:2] == ["sh", "-ec"]
+    assert command.index("git config --global --add safe.directory /repo") < command.index(
+        'exec nix develop --profile /work/nix-profile git+file:///repo -c ./scripts/mutants-all.sh "$@"'
+    )
 
 
 def test_a_container_name_conflict_cannot_stop_the_existing_runner(tree):
@@ -267,23 +346,29 @@ def test_a_container_name_conflict_cannot_stop_the_existing_runner(tree):
     assert not (tree.fake / "existing-runner-stopped").exists()
 
 
-@pytest.mark.parametrize("status", [0, 2, 125])
-def test_finished_launcher_preserves_the_container_verdict_and_removes_it(tree, status):
+@pytest.mark.parametrize("status,copy_ok,expected", [(0, True, 0), (2, True, 2), (125, False, 125), (0, False, 1)])
+def test_finished_launcher_copies_the_report_before_it_removes_the_container(tree, status, copy_ok, expected):
     script = tree.root / "scripts/mutants-container.sh"
     shutil.copy(ROOT / "scripts/mutants-container.sh", script)
     docker = tree.fake / "bin/docker"
     docker.write_text("#!/usr/bin/env bash\n"
                       "if [ \"$1\" = image ]; then printf 'nixos/nix@sha256:%064d\\n' 0; exit 0; fi\n"
                       f"if [ \"$1\" = start ]; then exit {status}; fi\n"
+                      f"if [ \"$1\" = cp ]; then [ {int(copy_ok)} -eq 1 ] || exit 1; "
+                      "mkdir -p \"$3/mutants.out\"; echo new > \"$3/mutants.out/caught.txt\"; exit 0; fi\n"
                       "if [ \"$1\" = rm ]; then printf '%s\\n' \"$3\" > \"$FAKE/removed-id\"; exit 0; fi\n"
                       "while [ $# -gt 0 ]; do\n"
                       "  if [ \"$1\" = --cidfile ]; then printf '%064d\\n' 1 > \"$2\"; fi\n"
                       "  shift\n"
                       "done\n")
     docker.chmod(0o755)
+    report = tree.root / "target/mutants/mutants.out"
+    report.mkdir(parents=True)
+    (report / "caught.txt").write_text("previous\n")
     done = subprocess.run(["bash", str(script)], cwd=tree.root, capture_output=True,
                           text=True, env=tree.env())
-    assert done.returncode == status
+    assert done.returncode == expected
+    assert (report / "caught.txt").read_text() == ("new\n" if copy_ok else "previous\n")
     assert (tree.fake / "removed-id").read_text().strip() == f"{1:064d}"
 
 
@@ -400,7 +485,7 @@ def test_an_accepted_mutant_no_longer_a_mutant_is_stale(tree):
 
 
 def test_the_roster_question_is_asked_of_shard_one_only(tree):
-    """Twelve shards reporting the same gone entry is one finding said twelve times."""
+    """Many shards reporting the same gone entry are still one finding."""
     tree.accept(ACCEPTED + f"{name(H).replace('h -> u8', 'gone -> u8')}\n")
     code, out = tree.run(MUTANTS_SHARD="2/2")
     assert code == 0, out
@@ -470,7 +555,7 @@ def test_in_diff_reads_the_working_tree_and_the_files_git_has_not_seen(tree):
     (tree.root / "crates/rsk-a/src/new.rs").write_text("pub fn n() -> u8 { 7 }\n")
     (tree.fake / "diff-list").write_text(f"{F}\n")
     tree.outcomes(caught=[F])
-    tree.summary("1 mutants tested in 1s: 1 caught")
+    tree.summary("1 mutant tested in 1s: 1 caught")
     code, out = tree.run("--in-diff", "HEAD")
     assert code == 0, out
     seen = (tree.fake / "seen-diff").read_text()
@@ -486,3 +571,48 @@ def test_in_diff_exits_2_on_a_survivor_and_names_it(tree):
     code, out = tree.run("--in-diff", "HEAD")
     assert code == 2, out
     assert f"  {name(F)}" in out
+    code, out = tree.run("--in-diff", "HEAD", "--advisory")
+    assert code == 0, out
+    assert "::warning::" in out and f"  {name(F)}" in out
+
+
+def test_advisory_timeout_is_a_warning_after_a_complete_shard(tree):
+    (tree.fake / "diff-list").write_text(f"{F}\n")
+    tree.outcomes(timeout=[F])
+    tree.summary("1 mutant tested in 1s: 1 timeout")
+    code, out = tree.run("--in-diff", "HEAD")
+    assert code == 3, out
+    code, out = tree.run("--in-diff", "HEAD", "--advisory")
+    assert code == 0, out
+    assert "::warning::" in out and "1 timeout" in out
+
+
+def test_advisory_does_not_accept_a_tool_error_with_a_summary(tree):
+    (tree.fake / "diff-list").write_text(f"{F}\n")
+    (tree.fake / "run-fails").touch()
+    tree.outcomes(caught=[F])
+    tree.summary("1 mutant tested in 1s: 1 caught")
+    code, out = tree.run("--in-diff", "HEAD", "--advisory")
+    assert code == 1, out
+    assert "failed with exit code 70" in out
+
+
+def test_in_diff_shards_both_listing_and_execution(tree):
+    (tree.fake / "diff-list").write_text(f"{F}\n")
+    tree.outcomes(caught=[F])
+    tree.summary("1 mutant tested in 1s: 1 caught")
+    code, out = tree.run("--in-diff", "HEAD", MUTANTS_SHARD="3/4")
+    assert code == 0, out
+    for file in ("argv", "list-argv"):
+        args = (tree.fake / file).read_text().splitlines()
+        assert args[args.index("--shard") + 1] == "2/4"
+        assert args[args.index("--sharding") + 1] == "round-robin"
+
+
+def test_in_diff_rejects_a_partial_shard_summary(tree):
+    (tree.fake / "diff-list").write_text(f"{F}\n{H}\n")
+    tree.outcomes(caught=[F])
+    tree.summary("1 mutant tested in 1s: 1 caught")
+    code, out = tree.run("--in-diff", "HEAD", "--advisory", MUTANTS_SHARD="1/2")
+    assert code == 1, out
+    assert "tested 1 of 2 listed mutants" in out

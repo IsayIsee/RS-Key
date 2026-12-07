@@ -141,7 +141,7 @@ CLAIM_RUNNERS=(
   "scripts/fork-version.sh|-|fork-only bcd bookkeeping: it judges this row's known red against an upstream ref, and no upstream checkout has the policy or the ref"
 )
 
-#: Every job in the three workflows that produce evidence. `pages.yml`,
+#: Every job in the workflows below that produce evidence. `pages.yml`,
 #: `release*.yml` and `rekor-monitor.yml` publish rather than check, and are not
 #: read here at all -- which is stated so the omission is a decision and not an
 #: oversight.
@@ -155,6 +155,7 @@ CLAIM_JOBS=(
   "ci:knobs|-|the same, sharded; the self-test row is what says the shards cover the matrix"
   "ci:assurance|assurance|"
   "ci:mutants-diff|mutants|"
+  "ci:miri-smoke|miri|the full Miri phase includes the APDU framing tests"
   "deep-checks:miri|miri|"
   "deep-checks:fuzz|fuzz|"
   "deep-checks:fuzz-coverage|-|needs the accumulated corpus cache; see REFUSED"
@@ -170,6 +171,7 @@ CLAIM_JOBS=(
   "emulator:sockets|emu|"
   "emulator:image|image|"
   "emulator:usb|-|the USB-stack half, in a QEMU guest; see REFUSED"
+  "fuzz:fuzz|fuzz|"
 )
 
 #: How a gate row's command is recognised, in either runner. Each phase runs its
@@ -506,12 +508,12 @@ self_test() {
   fi
 }
 
-#: `workflow:job` for the three workflows that produce evidence. A job key is a
+#: `workflow:job` for the workflows that produce evidence. A job key is a
 #: two-space-indented mapping key under `jobs:`, which is the whole of the shape
 #: -- read with awk rather than a YAML parser so this stays a shell script.
 workflow_jobs() {
   local w
-  for w in ci deep-checks emulator; do
+  for w in ci deep-checks emulator fuzz; do
     awk -v w="$w" '
       /^jobs:/ { j = 1; next }
       j && /^[a-z]/ { j = 0 }

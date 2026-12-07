@@ -1020,12 +1020,9 @@ fn bump_rp<S: Storage>(
     )
 }
 
-/// Box the rpId domain under the device seed. Layout written to `out`:
-/// `iv(12) ‖ ciphertext ‖ poly1305_tag(16)`, ChaCha20-Poly1305 with the rpIdHash
-/// as AAD. The IV is *deterministic* — there is exactly one EF_RP record per
-/// rpIdHash and its plaintext (the domain) is immutable, so a fixed (key, iv)
-/// never encrypts two different messages, which is the only thing nonce reuse
-/// must avoid. Returns the box length.
+/// Box the RP domain as `iv(12) ‖ ciphertext ‖ poly1305_tag(16)` under the seed.
+/// Validate the rpIdHash because ChaCha20-Poly1305 uses it both as AAD and to
+/// derive the deterministic nonce. Returns the box length.
 pub(crate) fn seal_rp_id(
     seed: &[u8; 32],
     rp_id: &str,
@@ -1033,17 +1030,20 @@ pub(crate) fn seal_rp_id(
     out: &mut [u8],
 ) -> Result<usize> {
     let id = rp_id.as_bytes();
+    if sha256(id) != *rp_id_hash {
+        return Err(Error::WrongData);
+    }
     let total = IV_LEN + id.len() + TAG_LEN;
     let Some((iv_out, ct, tag_out)) = box_windows(out, id.len()) else {
         return Err(Error::NoMemory);
     };
     let mut key = derive_chacha_key(seed, RP_PROTO);
     let iv_full = hmac_sha256(key.expose(), rp_id_hash);
-    let mut iv = [0u8; IV_LEN];
-    iv.copy_from_slice(&iv_full[..IV_LEN]);
-    *iv_out = iv;
+    let iv = iv_full.first_chunk().ok_or(Error::ExecError)?;
+    *iv_out = *iv;
+
     ct.copy_from_slice(id);
-    let tag = chacha20poly1305_encrypt(key.expose(), &iv, rp_id_hash, ct);
+    let tag = chacha20poly1305_encrypt(key.expose(), iv, rp_id_hash, ct);
     *tag_out = tag;
     key.wipe();
     Ok(total)
@@ -1071,9 +1071,8 @@ fn box_parts(sealed: &[u8]) -> Option<(&[u8; IV_LEN], &[u8], &[u8; TAG_LEN])> {
 /// Recover the rpId domain from an EF_RP `tail`, whether it is a box (written by
 /// [`seal_rp_id`]) or a legacy cleartext domain. The recovered string is written
 /// into `out` and returned alongside a `was_boxed` flag (used by the boot
-/// migration to decide whether to re-box). Trial-decryption distinguishes the
-/// two formats: a cleartext domain fails the poly1305 check (probability of a
-/// false positive ≈ 2⁻¹²⁸).
+/// migration to decide whether to re-box). The stored hash must match the
+/// decoded domain in either format.
 pub(crate) fn unseal_rp_id<'a>(
     seed: &[u8; 32],
     rp_id_hash: &[u8; 32],
@@ -1092,16 +1091,17 @@ pub(crate) fn unseal_rp_id<'a>(
         let ok = chacha20poly1305_decrypt(key.expose(), iv, rp_id_hash, pt, tag).is_ok();
         key.wipe();
         if ok {
-            return core::str::from_utf8(out.get(..ct_len)?)
-                .ok()
-                .map(|s| (s, true));
+            let plain = out.get(..ct_len)?;
+            let domain = core::str::from_utf8(plain).ok()?;
+            return (sha256(plain) == *rp_id_hash).then_some((domain, true));
         }
     }
     // Legacy cleartext domain (the failed decrypt above left `out` garbled, so
     // re-copy the raw tail here).
     let plain = out.get_mut(..n)?;
     plain.copy_from_slice(tail);
-    core::str::from_utf8(plain).ok().map(|s| (s, false))
+    let domain = core::str::from_utf8(plain).ok()?;
+    (sha256(plain) == *rp_id_hash).then_some((domain, false))
 }
 
 /// Box a device-local RP nickname under the device seed. Layout written to `out`:
@@ -1143,11 +1143,11 @@ pub(crate) fn seal_nick(
         key.expose(),
         iv_src.get(..32 + id.len()).ok_or(Error::NoMemory)?,
     );
-    let mut iv = [0u8; IV_LEN];
-    iv.copy_from_slice(&iv_full[..IV_LEN]);
-    *iv_out = iv;
+    let iv = iv_full.first_chunk().ok_or(Error::ExecError)?;
+    *iv_out = *iv;
+
     ct.copy_from_slice(id);
-    let tag = chacha20poly1305_encrypt(key.expose(), &iv, rp_id_hash, ct);
+    let tag = chacha20poly1305_encrypt(key.expose(), iv, rp_id_hash, ct);
     *tag_out = tag;
     key.wipe();
     Ok(total)

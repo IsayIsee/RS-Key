@@ -27,7 +27,7 @@
 # See https://docs.github.com/actions/security-guides/using-artifact-attestations-and-reusable-workflows-to-achieve-slsa-v1-build-level-3
 #
 # This job: builds the 4 shipped firmware flavors reproducibly via `nix build`,
-# GATES on a bit-identical rebuild of all three (a non-reproducible image fails the
+# GATES on a bit-identical rebuild of all four (a non-reproducible image fails the
 # job before anything is published), generates a CycloneDX SBOM, hashes everything
 # into SHA256SUMS, attests GitHub build provenance for every .uf2, signs the
 # checksums with keyless cosign (sigstore/Fulcio via OIDC — no private key), and
@@ -94,7 +94,7 @@ jobs:
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'flake.lock') }}
           restore-keys: cargo-${{ runner.os }}-
 
-      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: resolve tag
         id: tag
@@ -150,9 +150,9 @@ jobs:
           # FORK MODIFICATION: only the boards this fork adapts ship here —
           # the Waveshare RP2350-GEEK (touchless screen + button) in its
           # default posture plus the two security-posture variants, and the
-          # Waveshare RP2350-Touch-LCD-2" touch display. Upstream's ~17-flavor
+          # Waveshare RP2350-Touch-LCD-2" touch display. Upstream's 15-flavor
           # list (default behavior cube, fips, 2mb/16mb, touch display,
-          # strict-config) is not built by this fork; users of those boards
+          # strict-config, romu) is not built by this fork; users of those boards
           # take upstream's releases. The `no-touch` flavors stay unpublishable
           # here too (they auto-confirm presence; see firmware/Cargo.toml
           # "Never ship a no-touch build").

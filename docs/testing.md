@@ -148,8 +148,13 @@ python tools/emu/image_assurance.py --emulator "$emu" --image "$elf" \
 `basic` covers startup and the boundary probes with the corresponding
 diagnostic ELFs. `stack` exercises stack-heavy operations, including
 ML-DSA and RSA. `operations` checks the command matrix against the
-applet and image backends. The separate `upgrade` scenario needs an
-older release image and checks persistence across the firmware change.
+applet and image backends. In CI, `operations-core` includes PIV RSA-2048/3072
+generation; PIV RSA-4096 runs in `rsa-piv-4096` with its own emulator sessions
+and time budget. OpenPGP RSA generation runs in `rsa-openpgp` (2048/3072)
+and `rsa-openpgp-4096`. Each RSA size still checks signatures, both core stacks,
+core1 completion and factor residue in SRAM.
+The separate `upgrade` scenario needs an older release image and checks
+persistence across the firmware change.
 Reports identify the emulator and images by hash.
 
 ### USB/IP
@@ -331,8 +336,17 @@ that had already been removed.
 
 ```sh
 nix develop .#fuzz -c ./scripts/fuzz-all.sh
+nix develop .#fuzz -c ./scripts/miri-all.sh --smoke
 nix develop .#fuzz -c ./scripts/miri-all.sh
 ```
+
+The `fuzz` workflow runs every target for 30 seconds on each push to
+`develop`. Four shards run in parallel for each of the `default` and
+`flavours` builds. Daily `deep-checks` uses the same runner with 120 seconds
+per target. Failing jobs upload crash inputs as artifacts.
+
+The `miri-smoke` job on each `develop` push runs the APDU framing tests
+under a single Miri seed. Daily `deep-checks` runs the full multi-seed matrix.
 
 Committed seeds, generated dictionaries and external corpora reach inputs
 that random bytes seldom produce. For example, a seed can get through
@@ -403,7 +417,7 @@ runtime result below comes from its own measured component or image.
 | Secure USB and display PIN worker | **62 / 71** Secure USB conditions and **8 / 9** in a separate display worker image | [Secure USB campaign](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-expansion.md#firmware-component-follow-up), [display and bench decisions](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#remaining-display-and-bench-decisions) |
 | Display panel and WS2812 driver | **39 / 40** panel conditions and **32 / 44** LED conditions in separate component images | [Firmware component report](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-expansion.md#firmware-component-follow-up) |
 | Runtime PIN codec and diagnostics | **5 / 5** PIN codec conditions, **4 / 4** stack sweep and **3 / 3** vendor benchmark conditions in separate images | [PIN codec](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#pin-codec-adapter), [display and bench decisions](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#remaining-display-and-bench-decisions) |
-| Native C | **8 / 8** RSA and **4 / 4** gateway compound conditions with pairs. Both outcomes observed for **31 / 31** C predicates | [C and assembly correspondence](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#owned-c-and-assembly-correspondence) |
+| Native C | **8 / 8** RSA and **4 / 4** gateway compound conditions with pairs. Both outcomes observed for **31 / 31** C predicates in the measured revision, before exponentiation and CRT moved to Rust | [C and assembly correspondence](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#owned-c-and-assembly-correspondence) |
 | Native assembly | Both outcomes observed for **19 / 19** compiled predicates | [C and assembly correspondence](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#owned-c-and-assembly-correspondence) |
 
 #### Host tools
@@ -491,8 +505,15 @@ A mutation deliberately changes a condition or removes a check. A surviving
 mutation prompts a review of whether the changed behavior is observable,
 whether a case is missing, and whether the relevant target even ran.
 `scripts/mutants-container.sh` runs the host mutation suite. For a crate
-change, `--in-diff HEAD` limits the run to the working diff. The deep
+change, `--in-diff HEAD` limits the run to the working diff. CI divides large
+diffs into round-robin shards over the same candidate list. Completed diff
+shards report survivors and mutation timeouts as warnings in CI. The deep
 workflow compares the broad run with the accepted survivor list.
+The IBM Plex tables are compared with fresh generator output by `check.sh`;
+cargo-mutants excludes that generated file.
+The broad sweep balances whole files by candidate count, keeping repeated
+baseline names on one runner while distributing expensive storage tests.
+Its host builds optimize for speed with debug assertions and overflow checks.
 
 A recorded in-diff mutation run caught **20 / 20** mutants in the storage
 oracle and USB changes. Each verdict applies to that diff's mutation set.

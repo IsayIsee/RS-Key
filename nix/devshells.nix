@@ -39,9 +39,7 @@ rec {
       pkgs.probe-rs-tools # flash/debug over SWD (optional; needs a probe)
       pkgs.picotool # ELF -> UF2 + BOOTSEL flashing, no probe needed
       pkgs.pkg-config
-      pkgs.gcc-arm-embedded
-      # arm-none-eabi-gcc — builds rsk-rsa's C+ARM-asm
-      # fast RSA modexp. `cc` auto-detects it.
+      pkgs.gcc-arm-embedded # Secure TrustZone gateway and ARM image tools
 
       pkgs.yubikey-manager # ykman CLI (device management, guides)
       pkgs.libgcrypt # the vendored OpenPGP card suite loads it via ctypes
@@ -112,6 +110,8 @@ rec {
 
     # Cargo may prefer rustup's subcommand shims in ~/.cargo/bin over PATH.
     RUSTUP_TOOLCHAIN = "${toolchain}";
+    # Supercov's bindgen must load Nix's libclang and its matching shared libraries.
+    LIBCLANG_PATH = "${pkgs.lib.getLib pkgs.llvmPackages.libclang}/lib";
 
     shellHook = ''
       # flip-link (the embedded linker in .cargo/config.toml) shells out to

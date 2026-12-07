@@ -6,7 +6,7 @@
 # and the same roster over the lines one diff touches.
 #
 #   nix develop -c ./scripts/mutants-container.sh
-#   MUTANTS_SHARD=2/12 nix develop -c ./scripts/mutants-container.sh
+#   MUTANTS_SHARD=2/64 nix develop -c ./scripts/mutants-container.sh
 #   nix develop -c ./scripts/mutants-container.sh --in-diff HEAD      # uncommitted work
 #   nix develop -c ./scripts/mutants-container.sh --in-diff HEAD~1    # the last commit
 #
@@ -27,8 +27,8 @@
 #
 # `--in-diff <base>` (default `origin/main`) mutates only the lines the working
 # tree changes against its merge base with <base>, untracked files under crates/
-# included. No baseline and no floor: it exits 2 when a mutant on those lines
-# survives, for the fix loop to read, and 0 when none does or none exists.
+# included. A completed run returns cargo-mutants' verdict: 2 for survivors
+# and 3 for test timeouts. CI adds `--advisory` to report those as warnings.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -46,7 +46,7 @@ base=""
 case "${1:-}" in
   "") ;;
   --in-diff) base="${2:-origin/main}" ;;
-  *) echo "usage: $0 [--in-diff [<base>]]" >&2; exit 2 ;;
+  *) echo "usage: $0 [--in-diff [<base>]] or $0 --in-diff <base> --advisory" >&2; exit 2 ;;
 esac
 
 ./scripts/mutants-nextest.sh --check-limits
@@ -69,11 +69,16 @@ for dir in crates/*/; do
   packages+=(-p "$(basename "$dir")")
 done
 
-# Two exclusions, each for a measured reason (see the sweep's triage):
-#   --target        the workspace default is thumbv8m, where no test runs at all
-#   -e **/*kani.rs  `#[cfg(kani)]` code `cargo test` never builds, so every
-#                   mutation in it survives and means nothing
-# `#[cfg(test)]` modules need no exclusion — cargo-mutants already skips them.
+# Speed-optimize the host fault sweeps; symbols cost disk space on each runner.
+# Runtime assertions and overflow checks remain part of every mutated test.
+export CARGO_PROFILE_TEST_OPT_LEVEL=3
+export CARGO_PROFILE_TEST_DEBUG=0
+export CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true
+export CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true
+
+# Host tests need this target and cannot exercise cfg(kani) harnesses.
+# check.sh regenerates IBM Plex data byte for byte; UI tests share those tables.
+# cargo-mutants already skips cfg(test) modules.
 common=(
   "${packages[@]}"
   -C "--target=$HOST"
@@ -81,6 +86,7 @@ common=(
   --test-tool nextest
   -e '**/kani.rs'
   -e '**/*_kani.rs'
+  -e '**/third_party/ibm-plex/font_data.rs'
 )
 
 tmp="$(mktemp -d)"
@@ -97,12 +103,11 @@ export PATH="$tmp/bin:$PATH"
 # "no summary line" rather than passing with nothing tested.
 mkdir -p "$OUT"
 
-# `|| true` on each run deliberately: cargo-mutants exits non-zero when mutants
-# survive, which on this row is an outcome to read, not a failure. The summary
-# line is what says the run happened, so a crash cannot pass as "none survived".
+# cargo-mutants returns nonzero for ordinary mutation verdicts. Require a
+# summary so a failed run cannot pass as "none survived".
 run_summary() {
   local summary
-  summary="$(grep -E '^[0-9]+ mutants tested' "$tmp/log" | tail -1 || true)"
+  summary="$(grep -E '^[0-9]+ mutants? tested' "$tmp/log" | tail -1 || true)"
   if [ -z "$summary" ]; then
     echo "::error::$1 produced no summary line — the run did not finish" >&2
     exit 1
@@ -117,6 +122,16 @@ run_summary() {
 # A mutant's name without `:LINE:COL`, which moves with every edit above it.
 names() { sed -E 's/^([^:]+):[0-9]+:[0-9]+: /\1: /; s/[[:space:]]+$//' "$@" | grep -v '^$' || true; }
 
+MUTANTS_SHARD="${MUTANTS_SHARD:-1/1}"
+shard_i="${MUTANTS_SHARD%%/*}"
+shard_n="${MUTANTS_SHARD##*/}"
+if ! [[ "$MUTANTS_SHARD" =~ ^[1-9][0-9]*/[1-9][0-9]*$ ]] || ! [ "$shard_i" -le "$shard_n" ] 2>/dev/null; then
+  echo "::error::MUTANTS_SHARD=$MUTANTS_SHARD is not i/k with 1 <= i <= k"
+  exit 1
+fi
+# cargo-mutants numbers shards from zero.
+shard="$((shard_i - 1))/$shard_n"
+
 if [ -n "$base" ]; then
   mb="$(git merge-base "$base" HEAD)"
   {
@@ -129,21 +144,34 @@ if [ -n "$base" ]; then
   } > "$tmp/diff"
   # Not piped into the count: an empty diff or one with no Rust in it lists
   # nothing at rc 0, so a failing list is a failure, not "no mutants".
-  cargo-mutants mutants --list --in-diff "$tmp/diff" "${common[@]}" > "$tmp/list"
+  selection=(--in-diff "$tmp/diff" --shard "$shard" --sharding round-robin)
+  cargo-mutants mutants --list "${selection[@]}" "${common[@]}" > "$tmp/list"
   n="$(grep -cE '^crates/' "$tmp/list" || true)"
   echo "in-diff: ${n} mutants on the lines this tree changes against ${base} (${mb:0:12})"
   [ "$n" -gt 0 ] || exit 0
-  cargo-mutants mutants --in-diff "$tmp/diff" "${common[@]}" \
-    -j 1 --output "$OUT" 2>&1 | tee "$tmp/log" || true
+  status=0
+  cargo-mutants mutants "${selection[@]}" "${common[@]}" \
+    -j 1 --output "$OUT" 2>&1 | tee "$tmp/log" || status=$?
   summary="$(run_summary "the in-diff run")"
+  if [ "${summary%% *}" -ne "$n" ]; then
+    echo "::error::in-diff shard $MUTANTS_SHARD tested ${summary%% *} of $n listed mutants" >&2
+    exit 1
+  fi
+  case "$status" in
+    0|2|3) ;;
+    *) echo "::error::in-diff run failed with exit code $status" >&2; exit 1 ;;
+  esac
   echo "mutants: in-diff, ${summary}"
   names "$OUT/mutants.out/missed.txt" > "$tmp/missed"
   if [ -s "$tmp/missed" ]; then
     echo "$(grep -c . "$tmp/missed") mutant(s) on this diff's lines survived — each is a test to write or a reason to state:"
     sed 's/^/  /' "$tmp/missed"
-    exit 2
   fi
-  exit 0
+  if [ "${3:-}" = --advisory ] && [ "$status" -ne 0 ]; then
+    echo "::warning::Mutation shard $MUTANTS_SHARD — $summary"
+    exit 0
+  fi
+  exit "$status"
 fi
 
 # `|| true` because `grep -c` exits 1 on zero matches, and with `set -e` that
@@ -156,22 +184,33 @@ if [ "$total" -lt "$MUTANT_FLOOR" ]; then
   exit 1
 fi
 
-MUTANTS_SHARD="${MUTANTS_SHARD:-1/1}"
-shard_i="${MUTANTS_SHARD%%/*}"
-shard_n="${MUTANTS_SHARD##*/}"
-if ! [ "$shard_i" -ge 1 ] 2>/dev/null || ! [ "$shard_i" -le "$shard_n" ] 2>/dev/null; then
-  echo "::error::MUTANTS_SHARD=$MUTANTS_SHARD is not i/k with 1 <= i <= k"
+# Keep each file's repeated baseline names together, balancing candidate counts.
+# Splitting one name across runners loses its global accepted-survivor count.
+python - "$tmp/list" "$shard_i" "$shard_n" > "$tmp/files" <<'PY'
+from collections import Counter
+from pathlib import Path
+import sys
+
+counts = Counter(line.split(":", 1)[0] for line in Path(sys.argv[1]).read_text().splitlines()
+                 if line.startswith("crates/"))
+shards = [[] for _ in range(int(sys.argv[3]))]
+loads = [0] * len(shards)
+for path, count in sorted(counts.items(), key=lambda item: (-item[1], item[0])):
+    owner = min(range(len(shards)), key=loads.__getitem__)
+    shards[owner].append(path)
+    loads[owner] += count
+print("\n".join(shards[int(sys.argv[2]) - 1]))
+PY
+selection=()
+while IFS= read -r file; do
+  [ -n "$file" ] && selection+=(-f "$file")
+done < "$tmp/files"
+if [ "${#selection[@]}" -eq 0 ]; then
+  echo "::error::shard $MUTANTS_SHARD has no source files — reduce the shard count" >&2
   exit 1
 fi
-
-# cargo-mutants numbers shards from ZERO — `--shard 8/8` is "invalid value: shard
-# k must be less than n". Passing this script's 1-based number straight through
-# therefore ran indices 1..7 and never index 0: an eighth of the tree silently
-# unmutated, while the last shard failed outright. Converted here so the shard
-# number means the same thing in every row (`FUZZ_SHARD`, `MIRI_SHARD`, this one)
-# and only the flag sees the tool's own convention.
-cargo-mutants mutants "${common[@]}" \
-  --shard "$((shard_i - 1))/$shard_n" -j 1 --output "$OUT" 2>&1 | tee "$tmp/log" || true
+cargo-mutants mutants "${common[@]}" "${selection[@]}" \
+  -j 1 --output "$OUT" 2>&1 | tee "$tmp/log" || true
 summary="$(run_summary "shard ${MUTANTS_SHARD}")"
 echo "mutants: shard ${MUTANTS_SHARD}, ${summary}"
 

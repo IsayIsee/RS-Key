@@ -7,25 +7,24 @@ contained. Adding a new `unsafe` requires updating this page. (Safe Rust rules
 out memory-corruption bugs in this code. It is not a security audit; see the
 [threat model](threat-model.md).)
 
-**Runtime sites: 83.** Thirty-four in the applet firmware and tools, thirty-seven in Secure startup and Non-secure transport, and twelve in disposable hardware diagnostics. Sixteen are in `main.rs` and `presence.rs`:
+**Runtime sites: 80.** Thirty-one in the applet firmware and tools, thirty-seven in Secure startup and Non-secure transport, and twelve in disposable hardware diagnostics. Sixteen are in `main.rs` and `presence.rs`:
 the heap init and its zeroing
-allocator (5), and the ten GPIO-pin `steal`s (the presence button, the LED power-enable rail, the nuisance
-USR LED, the display build's wake button, and — display builds only — the panel's
-CS/DC/RST/TP_RST control lines and the touch controller's `Touch_INT`
-announcement line; the keys build reaches its four pads through one helper).
-Three for the per-core prime sieves; one
+allocator (5), and the ten GPIO-pin `steal` sites (the presence button, the LED power-enable rail, the nuisance
+USR LED, the panel builds' wake button, and — panel builds only — the panel's
+CS/DC/RST/TP_RST controls, the touch build's Touch_INT, and the touchless
+builder's one helper for its CS/DC/RST/BL). One in `display_keys.rs` for the keygen screen
+pointer. Three for the per-core prime sieves; one
 stack limit per core, core0's in `main.rs` too; two for the dead-stack sweep and
-its probe; three in the RSA assembly FFI; two in the standalone flash-wipe tool.
+its probe; two in the standalone flash-wipe tool.
 One reads an uncached flash byte. Three align and clear complete response buffers.
-One restricts the shared flash context and backend to core0. One hands the
-touchless build's keygen screen to the worker.
+One restricts the shared flash context and backend to core0.
 
 ```mermaid
 flowchart TB
     subgraph fw["firmware/src/main.rs + firmware/src/presence.rs"]
       c["heap init"]
       c2["zeroing allocator (×5)"]
-      d["GPIO pin steal ×10 (presence, LED power, USR LED, display wake + CS/DC/RST/TP_RST + touch IRQ, keys helper)"]
+      d["GPIO pin steal ×8 (presence, LED power, USR LED, display wake + CS/DC/RST/TP_RST)"]
       d2["core0 stack limit (MSPLIM)"]
     end
     subgraph kg["firmware/src/core1.rs"]
@@ -37,12 +36,6 @@ flowchart TB
       s2["residue probe (bench builds)"]
       s3["complete response buffers (×3)"]
     end
-    subgraph dk["firmware/src/display_keys.rs"]
-      k["keygen screen handle"]
-    end
-    subgraph asm["rsk-rsa"]
-      f["modexp / sign_crt / modexp_pub FFI (×3)"]
-    end
     subgraph wipe["rsk-wipe"]
       g["raw flash erase/program (×2)"]
     end
@@ -52,8 +45,8 @@ The `unsafe` lives only in plumbing. None of it is in a parser, applet, crypto
 wrapper, or the filesystem.
 
 The compiler holds the crate boundary: the workspace denies `unsafe_code`, and
-only `firmware`, `firmware-ns`, `rsk-wipe` and — on the device target, where it links the
-assembly — `rsk-rsa` lift the denial at their crate root; the two build scripts
+only `firmware`, `firmware-ns`, `rsk-wipe` and — on the device target, for SRAM
+link-section attributes — `rsk-rsa` lift the denial at their crate root. The build scripts
 lift it at their one `set_var` statement. Which file and site inside those
 crates is this page's business, held against the tree by
 `scripts/platform_gate.py`. Every `unsafe` block and `unsafe impl` also carries a
@@ -122,25 +115,22 @@ methods, and each forwarding call is an `unsafe` operation.
 *Containment:* two forwarding calls and three loops bounded by the caller's own
 layout.
 
-### 7–16. GPIO pin type-erasure (presence button, LED power rail, USR-LED-off, display wake + control pins + touch IRQ, keys helper, ×10) — `PLAT-UNSAFE-004`
+### 7–16. GPIO pin type-erasure (presence button, LED power rail, USR-LED-off, display wake + control pins, ×10 over 10 pads) — `PLAT-UNSAFE-004`
 
 ```rust
 let any = unsafe { AnyPin::steal(pin) };
 ```
 
-Ten build-configurable GPIOs are chosen by *number* at build time rather than as
-a concrete `PIN_n` type, so each must be converted to embassy's type-erased
-`AnyPin`: the optional `PRESENCE_PIN=<gpio>` presence button
-(`ButtonPresence::new_gpio`, `presence.rs`), the optional `LED_POWER_PIN`
+Ten call sites over ten build-configurable GPIOs are chosen by *number* at
+build time rather than as a concrete `PIN_n` type, so each must be converted to
+embassy's type-erased `AnyPin`: the optional `PRESENCE_PIN=<gpio>` presence
+button (`ButtonPresence::new_gpio`, `presence.rs`), the optional `LED_POWER_PIN`
 enable pin driven high to power a gated LED rail (the LED block in `main.rs`),
 the optional `USR_LED_PIN` driven to a nuisance onboard LED's OFF level and held
-(the boot block in `main.rs`), and — display builds only — the optional
-`WAKE_PIN` button that wakes the panel from display sleep **plus the panel's
-CS/DC/RST/TP_RST control lines and the touch controller's `Touch_INT` announcement line** (and the keys build's backlight pad, which that
-build drives as a plain GPIO where the touch build drives it by PWM), all by
-board-config number, in the panel block of `main.rs`. The touch build spells the
-steals out inline; the keys build reaches the same four pads through one
-`keys_output` helper, so its site names the build rather than repeating theirs. `AnyPin::steal` is `unsafe` because the caller must
+(the boot block in `main.rs`), and — panel builds only — the optional `WAKE_PIN`
+button that wakes the panel from display sleep plus the panel control lines, all
+by board-config number: the touch build's CS/DC/RST/TP_RST and its Touch_INT,
+and the touchless build's CS/DC/RST/BL through one `keys_output` helper. `AnyPin::steal` is `unsafe` because the caller must
 guarantee unique ownership of that hardware pin — a `match` over `p.PIN_0..=PIN_29`
 (as the LED *data* pin uses) is impossible here, since it would double-move the
 peripheral set the LED block already claims.
@@ -148,48 +138,24 @@ peripheral set the LED block already claims.
 constructors require a statically known pin type.
 *Containment:* each is gated by pin-range validation and the single-owner
 invariant from `main` — none of the presence pin, the LED-power pin, the
-USR-LED pin, the wake pin, nor the panel's control pads (CS/DC/RST/TP_RST, and
-BL where the keys build drives it, plus `Touch_INT`) is ever handed to another driver. Two checks hold that jointly: the LED *data* pin is resolved at
+USR-LED pin, the wake pin, nor any panel control pin is ever handed to
+another driver. Two checks hold that jointly: the LED *data* pin is resolved at
 runtime from the host-writable phy record, and the filter chain in `main` drops a
 value that names the presence pin, `LED_POWER_PIN` or `USR_LED_PIN` back to the
 build default — so a host cannot aim the data pin at a pad another driver owns.
 On top of that, compile-time `assert!`s reject a
 build that collides `LED_POWER_PIN` or `USR_LED_PIN` with the LED data pin or a GPIO
 `PRESENCE_PIN` (and refuse `USR_LED_PIN` outright on a display build, whose panel
-owns those pads), rejects a `WAKE_PIN` in the LCD range (`10..=18`) or on
-its board's serial/I2C lines (GP6/7 and GP10/11 on the 2.8", GP12/13 and GP18/19 on the 2") — which a `WAKE_PIN=6` build did not, until 0x0A10 —
-**and rejects any of CS/DC/RST/TP_RST/BL/Touch_INT colliding with each other, with the
-board's serial/I2C lines, an enabled `WAKE_PIN`,
+owns those pads), rejects a `WAKE_PIN` in the LCD range (`10..=18`) or on the
+hard-wired touch I2C1 pair (PIN_6/7) — which a `WAKE_PIN=6` build did not, until 0x0A10 —
+**and rejects any of CS/DC/RST/TP_RST/Touch_INT/BL colliding with each other, with the
+board's PIO serial link or touch-I2C pads, an enabled `WAKE_PIN`,
 or `LED_PIN`/`LED_POWER_PIN` when their LED driver is built** — a collision
 silently drives one pad from two owners at runtime, so it is checked at build time.
 
-## Firmware touchless display (`firmware/src/display_keys.rs`)
-
-### 17. The keygen screen handle — `PLAT-UNSAFE-018`
-
-```rust
-static SCREEN_PTR: AtomicPtr<()> = AtomicPtr::new(core::ptr::null_mut());
-// …
-let ptr = SCREEN_PTR.load(Ordering::Acquire);
-Some(unsafe { &*(ptr as *const SharedPanel) })
-```
-
-The touchless build's ambient status task and a confirm wait share the panel
-through `&'static RefCell` passed by value, but the RSA-keygen busy page is
-driven from `handler.rs`'s `rsa_search` hook, which has no panel reference —
-and a `&'static RefCell` cannot itself live in a `Sync` static (the cell is
-deliberately `!Sync`), so the reference travels as a raw pointer instead.
-`main` stores it once during single-threaded boot (`register_screen`, the
-`KEY_UI.init` value outlives `main`); the worker thread's keygen tick reads it
-back while the thread executor is held — the same thread-exclusivity every
-`RefCell` in this firmware relies on, so the pointer never crosses executors.
-*Safe alternative:* none that avoids a `Sync` cell for the `!Sync` `RefCell`
-(or a trait-object hook carrying the reference into `rsa_search`).
-*Containment:* one pointer, one reader thread, one write during boot.
-
 ## Firmware dual-core keygen (`firmware/src/core1.rs`)
 
-### 18–20. The per-core prime sieves — `PLAT-UNSAFE-005`
+### 17–19. The per-core prime sieves — `PLAT-UNSAFE-005`
 
 ```rust
 static mut CORE0_SIEVE: IncrementalSieve = IncrementalSieve::new();
@@ -200,8 +166,8 @@ unsafe { (*core::ptr::addr_of_mut!(CORE1_SIEVE)).scrub() };        // core1, on 
 let sieve = unsafe { &mut *core::ptr::addr_of_mut!(CORE0_SIEVE) }; // core0, in `run_rsa_search`
 ```
 
-The dual-core keygen runs one running small-prime sieve per core (each ~5 KiB
-of residues, too large to live on core1's stack beside the Baillie-PSW
+The dual-core keygen runs one running small-prime sieve per core (each 2.5 KiB
+of 16-bit residues, too large to live on core1's stack beside the Baillie-PSW
 bignum frames, so they are `static`). Each is **single-core-exclusive**:
 `CORE0_SIEVE` is taken `&mut` only inside `run_rsa_search` (core0),
 `CORE1_SIEVE` only inside `search` (core1), and the two cores never touch the
@@ -221,7 +187,7 @@ on core0; the partition (which core touches which sieve) is structural, and the 
 a candidate, scrubbed at the top of every keygen). A wrong residue can only let
 a composite through to the strong-MR/Lucas test, which still rejects it.
 
-### 21–22. The per-core stack limits (`main.rs`, `core1.rs`) — `PLAT-UNSAFE-006`
+### 20–21. The per-core stack limits (`main.rs`, `core1.rs`) — `PLAT-UNSAFE-006`
 
 ```rust
 unsafe { cortex_m::register::msplim::write(&raw const _stack_end as u32) }; // core0, entering `main`
@@ -243,7 +209,7 @@ here to close. What the write buys is independence from the linker. Drop
 `flip-link` and that floor disappears silently, along with the only thing keeping
 this stack out of `.bss`; `MSPLIM` states the bound in code, where it can be read
 and where removing it is a visible edit. It is also where the dead-stack sweep
-(sections 23–24) reads core0's floor: without the write it reads 0 and sweeps
+(sections 22–23) reads core0's floor: without the write it reads 0 and sweeps
 nothing.
 *Safe alternative:* none. `cortex-m` offers no checked form, and the MPU route is
 both weaker (above) and more `unsafe`, not less.
@@ -258,7 +224,7 @@ issued by the routine that is at that moment generating and storing a key.
 
 ## Dead-stack sweep (`firmware/src/sweep.rs`)
 
-### 23–24. The sweep and its probe — `PLAT-UNSAFE-014`
+### 22–23. The sweep and its probe — `PLAT-UNSAFE-014`
 
 ```rust
 unsafe { core::ptr::with_exposed_provenance_mut::<u32>(word).write_volatile(0) }; // the sweep, either core
@@ -272,7 +238,7 @@ core0's dead stack is zeroed after every request, keyboard OTP frame and typed
 ticket (by the worker), every flow the panel runs (through the display's hooks)
 and before a boot whose TRNG seed failed halts, and core1 zeroes its own after
 every prime search: every word from the floor that core's `MSPLIM` holds
-(sections 21–22) up to its stack pointer, both read by the code on that core,
+(sections 20–21) up to its stack pointer, both read by the code on that core,
 thirty-two stores a pass. Nothing under the live pointer is a value: the stack grows
 down, and what is below belongs to frames that have returned. An interrupt taken
 mid-sweep pushes its frame below the pointer and returns before the loop runs
@@ -287,28 +253,9 @@ called at three points in the worker, from the display's hooks, in core1's job
 loop and before a failed boot's halt, each after the work's frames have returned;
 the probe only reads.
 
-## RSA assembly FFI (`crates/rsk-rsa/src/lib.rs`)
-
-### 25–27. The modexp / CRT-sign calls — `PLAT-UNSAFE-007`
-
-On-card RSA key generation needs hundreds of modular exponentiations over
-1024–2048-bit candidates. The pure-Rust path was ~7× too slow on the
-Cortex-M33 (minutes per key, CCID timeouts). The crate wraps the vendored
-C+ARM-assembly routines behind three `unsafe` FFI calls — `modexp_priv`
-(keygen), `sign_crt` (the CRT private-key operation) and `modexp_pub` (the
-public-exponent side of blinding and the fault check) — each with fully owned,
-length-checked buffers on both sides.
-*Safe alternative:* tried (num-bigint). Functionally correct, unusably slow.
-*Containment:* both ends fail closed. Key generation is KAT-gated — a power-on
-known-answer self-test must pass or it refuses to run — and every signature is
-Bellcore-fault-checked (`out^e == base`) by the caller, so a miscompiled or
-corrupt routine cannot emit one. Inputs/outputs are fixed-size stack buffers
-zeroized after use. On the host the crate substitutes a pure-Rust fallback, so
-all host tests exercise the same API safely.
-
 ## Flash wiper (`rsk-wipe/src/main.rs`)
 
-### 28–29. Raw flash erase/program in a critical section — `PLAT-UNSAFE-008`
+### 24–25. Raw flash erase/program in a critical section — `PLAT-UNSAFE-008`
 
 The wiper's entire job is to erase the flash the firmware lives on, from a
 RAM-resident image. It calls the ROM flash-erase/program routines inside
@@ -321,9 +268,6 @@ never ships inside the firmware.
 
 ## Build-time (not runtime)
 
-- `crates/rsk-rsa/build.rs`: `unsafe { env::set_var(...) }` forces the
-  ARM cross-compiler for the vendored C. Build scripts are single-threaded at
-  that point (the call is host-side, never in the image).
 - `firmware/build.rs`: `unsafe { env::set_var(k, v) }` copies the selected
   board-config file's values (`BOARD=<name>`) back into the env before the
   build reads them. Same single-threaded host-side build-script context; never
@@ -335,11 +279,12 @@ never ships inside the firmware.
   dereferenced as data.
 - Edition-2024 *placements* in `crates/rsk-rsa/src/lib.rs`:
   `#[cfg_attr(target_os = "none", unsafe(link_section = ".data.small_primes"))]`
-  on the small-prime table and the same on `.data.sieve_step` for
-  `IncrementalSieve::step`, so both run out of SRAM rather than through the XIP
-  cache (the 1.36× keygen regression that motivated them). The linker collects
-  `.data.*` into `.data`; a section it does not know leaves the symbol wherever
-  it lands, which costs speed rather than safety.
+  on the small-prime table, and `.data.sieve_step` for `IncrementalSieve::step`.
+  The RSA window loop (`crates/rsk-rsa/src/privexp.rs`) and Montgomery
+  conversion, multiplication, squaring and reduction
+  (`crates/rsk-rsa/src/montgomery.rs`) use `.data.bignum_*` (`PLAT-UNSAFE-011`).
+  The Secure linker collects those code inputs into `.rsk_exec`. The window
+  closure uses executable scratch SRAM so its code leaves room for the main stack.
 
 ### SRAM placement for public journal hashing — `PLAT-UNSAFE-011`
 
@@ -376,7 +321,7 @@ warnings` plus the fuzz targets ([testing.md](testing.md)) keep it that way.
 
 These sites implement the mandatory Secure and Non-secure split. They are included in the runtime count above; their platform obligations and measured scope are explicit. See [the TrustZone section](architecture.md#trustzone).
 
-### 30–44. Secure startup and worker ownership — `PLAT-TZ-001`
+### 26–40. Secure startup and worker ownership — `PLAT-TZ-001`
 
 `firmware/src/trustzone/mod.rs`. Startup owns the core registers until the validated NS reset vector is entered. Secure boot, worker and display share one cooperative IRQ executor; LED and EP0 callbacks have separate owners. The launch sets banked masks and FP policy, then a C entry clears every shared GPR/FP register. The linker-size symbol is read by address only: an empty NS image halts before initialization, so the import-library ELF cannot launch stale NS flash. Dynamic S/NS/NSC bounds come from one build layout. The RP2350 A2 record covers launch and resource isolation; full FPU model fidelity remains separate.
 
@@ -385,38 +330,38 @@ These sites implement the mandatory Secure and Non-secure split. They are includ
 *Safe alternative:* the architecture exposes these launch registers and Embassy requires the interrupt callback; the wrapper supplies the one-owner transfer.
 *Containment:* startup-only writes, a Secure vector and stack, and an owned worker on one Secure executor.
 
-### 45–50. Secure USB controller ownership and packet spans — `PLAT-TZ-002`
+### 41–46. Secure USB controller ownership and packet spans — `PLAT-TZ-002`
 
 `firmware/src/trustzone/usb.rs`, `firmware/src/trustzone/usb/control.rs` and `firmware/src/usb_fence.rs`. The controller mutex owns endpoints and DPRAM; packet copies are at most 64 bytes and the complete NS RAM span passes TT before it becomes a slice. Clearing endpoint availability precedes the volatile DPRAM wipe. The EP0 pipe moves once to SWI_IRQ_2; only its bound handler services that executor. Epoch checks fence input and output at bus lifecycle changes.
 
 *Safe alternative:* DPRAM wiping and CMSE pointer conversion require raw memory access; Embassy requires an IRQ callback and a Send wrapper for the single task transfer.
 *Containment:* Secure-only USB access, bounded packet copies, serialized checks and copies, and one owner for the control pipe.
 
-### 51–52. Worker gateway spans — `PLAT-TZ-003`
+### 47–48. Worker gateway spans — `PLAT-TZ-003`
 
 `firmware/src/worker.rs`. The C veneer validates each complete span through the Secure TT helpers before calling the exported implementation. The worker copies input into its own exchange, bounds reply length, and wipes its Secure exchange at completion or abandonment. Output export is serialized with lifecycle observation; revocation wipes the temporary NS output before return.
 
 *Safe alternative:* the CMSE C boundary carries raw pointers and integer lengths; Rust slices are created only after that boundary validates them.
 *Containment:* bounded copies, Secure-owned exchange state, generation tickets and USB epoch checks.
 
-### 53–60. Non-secure local interrupts and USB task ownership — `PLAT-TZ-004`
+### 49–56. Non-secure local interrupts and USB task ownership — `PLAT-TZ-004`
 
 `firmware/trustzone/nonsecure/src/main.rs`, `firmware/trustzone/nonsecure/src/time.rs` and `firmware/trustzone/nonsecure/src/notify.rs`. NS masks and restores only its core0 interrupt state. Its critical-section implementation does not acquire a Secure spinlock. SendUsb moves once to the NS interrupt task; handlers store state in NS-local synchronization. TIMER1 and SWI_IRQ_4 have their installed NS handlers before interrupt enable. SWI_IRQ_4 changes only an NS-local generation and waiter list; Secure pends it after publication and cleanup, without sharing a controller reference.
 
 *Safe alternative:* the critical-section backend, interrupt enable and Embassy task transfer require these unsafe contracts.
 *Containment:* one core, one task owner, NS-local locks, and matching interrupt starters and handlers.
 
-### 61–69. Non-secure calls to bounded Secure gateways — `PLAT-TZ-005`
+### 57–65. Non-secure calls to bounded Secure gateways — `PLAT-TZ-005`
 
 `firmware/trustzone/nonsecure/src/main.rs`, `firmware/trustzone/nonsecure/src/usb.rs`, `firmware/trustzone/nonsecure/src/session.rs` and `firmware/trustzone/nonsecure/src/keyboard.rs`. Calls use the Cargo-shared numeric ABI. Secure checks selectors, complete NS RAM spans, lengths and epochs, copies packets and retains no NS pointer. Ticket abandonment fences dropped futures. Keyboard calls consume only output already authorized by Secure; a revoked session blocks export. Deliberately invalid startup pointers must be rejected by the gateway without a memory access.
 
 *Safe alternative:* the C CMSE entries expose an unsafe FFI; their Rust callers cannot express the hardware span check in a reference type.
 *Containment:* Secure validation at every entry, integer tickets and epochs, bounded buffers and negative image probes.
 
-The CMSE export attributes and FFI declarations are counted separately from runtime sites. `firmware/src/trustzone/gateway.c` supplies GCC-generated SG veneers and BXNS returns. These software checks do not establish complete silicon isolation or physical disconnect detection.
+The CMSE export attributes and FFI declarations are counted separately from runtime sites. `firmware/src/trustzone/gateway.c` supplies GCC-generated SG veneers and BXNS returns. Before the initial Non-secure branch it resets the active Secure stack to `_stack_start` and reserves two `0xFEF5EDA5` seal words and points the unused Secure PSP at the same seal, following [Arm stack sealing guidance](https://documentation-service.arm.com/static/623b42263b9f553dde8fd3b4). These software checks do not establish complete silicon isolation or physical disconnect detection.
 
 
-### 70. Secure MPU registers — `PLAT-TZ-006`
+### 66. Secure MPU registers — `PLAT-TZ-006`
 
 `firmware/src/trustzone/mpu.rs` writes only the current core's architectural MPU
 registers during Secure startup or a serialized Secure flash call. The checked
@@ -429,7 +374,7 @@ has no typed bank API covering this setup.
 an RAII restore on every normal return, including flash errors. Panic/fault
 recovery and hardware timing still require their own validation.
 
-### 71. Hostile NS image probe — `PLAT-TZ-007`
+### 67. Hostile NS image probe — `PLAT-TZ-007`
 
 `firmware/trustzone/nonsecure/src/probe.rs` is feature-gated test code that
 disables its own NS MPU, then deliberately reads or writes protected memory/MMIO.
@@ -441,7 +386,7 @@ instruction lets the runner distinguish a real word load from a word store.
 assertions, a completion barrier and relaxed-grant falsifiers; excluded from normal builds.
 
 
-### 72–73. Fatal Secure exception — `PLAT-TZ-008`
+### 68–69. Fatal Secure exception — `PLAT-TZ-008`
 
 `firmware/src/trustzone/fault.rs` never resumes an interrupted worker or borrows
 its state. The fatal latch rejects all gateways; direct S-owned MMIO detaches
@@ -454,7 +399,7 @@ lets the image backend execute that cleanup before declaring the image dead.
 *Containment:* no reboot, flash/OTP write or unsafe RAM alias; terminal admission
 until cold boot. This path fences authorization but does not claim SRAM wiping.
 
-### 74. Uncached page-state byte reads — `PLAT-UNSAFE-015`
+### 70. Uncached page-state byte reads — `PLAT-UNSAFE-015`
 
 `firmware/src/flash_storage/stream.rs::read_uncached` reads one byte through the
 RP2350 translated uncached alias at `0x14000000`, as defined by the
@@ -470,7 +415,7 @@ no MMIO stores, no new grants, and unchanged authority, root and payload checks.
 The byte load has no software deadline and a bus fault is not a flash error.
 A fatal Secure exception uses the USB fence before stopping.
 
-### 75–77. Full response-buffer wiping — `PLAT-UNSAFE-016`
+### 71–73. Full response-buffer wiping — `PLAT-UNSAFE-016`
 
 *Safe alternative:* byte-wise `Zeroize` clears the same arrays but repeats a
 volatile store and loop step for every byte. Word stores require validated
@@ -502,7 +447,7 @@ The same borrowed guard clears the complete 64-byte packets in Non-secure
 Drop. Their initialized buffers and guard lifetimes, including the existing
 control abandonment and epoch checks, are unchanged.
 
-### 78–82. Scratch SRAM code initialization — `PLAT-TZ-009`
+### 74–78. Scratch SRAM code initialization — `PLAT-TZ-009`
 
 `firmware/src/trustzone/mod.rs::initialize_scratch_code` copies one linker-bounded
 flash section into disjoint SRAM8/9 before the executor, core1 or Non-secure code
@@ -516,7 +461,7 @@ value or covered by the ordinary runtime data-copy range.
 *Containment:* one startup call, linker size and overlap assertions, no mutable
 alias after initialization, and no change to shared RAM or existing capacities.
 
-### 83. Core0 flash context — `PLAT-UNSAFE-017`
+### 79. Core0 flash context — `PLAT-UNSAFE-017`
 
 `firmware/src/flash_storage.rs` implements `Sync` for the private
 `Core0Context`, holding the flash/SHA/QMI/backend references in `Cell<Option<Context>>`.
@@ -534,3 +479,14 @@ immutable references; the peripherals and backend retain checked borrows.
 reference to its `Option`, and the non-`Send` references and backend borrow cannot be
 transferred between Rust threads. The static backend is bound
 to its runtime key source once; unbound operations fail before flash I/O.
+
+### 80. The keygen screen pointer — `PLAT-UNSAFE-018`
+
+`firmware/src/display_keys.rs` stores the `&'static SharedPanel` registered at
+boot as a raw pointer, then reconstructs the reference in the worker's keygen
+tick to paint the busy spinner.
+*Safe alternative:* the pointer hands a long-running worker hook the panel
+without threading a `&'static` through `rsk-device`.
+*Containment:* one store during single-threaded boot, an Acquire load only from
+the keygen hook, and nothing resets it; a second reader, or the tick moved off
+the worker thread whose executor is held, refutes it.

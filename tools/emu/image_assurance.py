@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 import emu  # noqa: E402
 
 emu.install()
-from ctaphid import ctaphid_init, decode, enc, read, send_cbor, write  # noqa: E402
+from ctaphid import Protocol2, ctaphid_init, decode, enc, read, send_cbor, write  # noqa: E402
 import image_operations  # noqa: E402
 
 OATH = bytes.fromhex("a0000005272101")
@@ -44,12 +44,24 @@ STACK_JITTER = 1024
 CTAP_IMAGE_TIMEOUT_NS = 120_000_000_000
 CTAP_HOST_TIMEOUT_S = 1200
 USB_MAX_GAP_NS = 500_000_000
+LED_STATUS_IDLE = "00"
 
 
 def port():
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
+    return ports(1)[0]
+
+
+def ports(count, exclude=()):
+    assigned = []
+    # Hold all selections until the last bind so Linux cannot reuse a port.
+    with contextlib.ExitStack() as stack:
+        while len(assigned) < count:
+            sock = stack.enter_context(socket.socket())
+            sock.bind(("127.0.0.1", 0))
+            assigned_port = sock.getsockname()[1]
+            if assigned_port not in exclude:
+                assigned.append(assigned_port)
+    return assigned
 
 
 def fields(reply):
@@ -95,8 +107,9 @@ class ImageDeadline:
 
 
 class Device:
-    def __init__(self, binary, image, store, directory, label, usbip=None, rom=None, display=False, taps_port=None, headless=True):
-        self.fido_port, self.ccid_port, self.inspect_port = port(), port(), port()
+    def __init__(self, binary, image, store, directory, label, usbip=None, rom=None,
+                 display=False, taps_port=None, headless=True, *, check_boot_led=False):
+        self.fido_port, self.ccid_port, self.inspect_port = ports(3, (usbip, taps_port))
         self.log_path = directory / f"{label}.log"
         self.log = self.log_path.open("w")
         args = [str(binary), "--store", str(store), "--seed", SEED,
@@ -121,6 +134,8 @@ class Device:
         try:
             self.scratch = scratch_code(image) if image else None
             self.wait_ready()
+            if check_boot_led:
+                self.check_boot_led()
             self.check_scratch_code()
             os.environ[emu.ENV_ADDR] = f"127.0.0.1:{self.fido_port}"
             os.environ[emu.ENV_CCID_ADDR] = f"127.0.0.1:{self.ccid_port}"
@@ -146,6 +161,21 @@ class Device:
             start, expected = self.scratch
             actual = bytes.fromhex(self.inspect(f"read {start:x} {len(expected)}"))
             assert actual == expected, "scratch code/padding differs from the exact ELF load bytes"
+
+    def check_boot_led(self):
+        listing = subprocess.check_output(["arm-none-eabi-nm", "-S", str(self.image)], text=True)
+        [(address, size, _, _)] = [line.split() for line in listing.splitlines() if "LED_STATUS" in line]
+        assert int(size, 16) == 1, "unexpected firmware LED status size"
+        # The USB host sees the ACK before the MCU has handled its completion IRQ.
+        deadline = time.monotonic() + 1
+        while True:
+            status = self.inspect(f"read {address} 1")
+            if status == LED_STATUS_IDLE:
+                return
+            assert time.monotonic() < deadline, (
+                f"LED status {status}, expected idle after USB configuration before any applet command"
+            )
+            time.sleep(0.01)
 
     def inspect(self, command):
         with socket.create_connection(("127.0.0.1", self.inspect_port), timeout=30) as sock:
@@ -357,10 +387,15 @@ def upgrade(args, work, report):
     store = work / "release.flash"
     with device(args.emulator, args.release_image, store, work, "release") as old:
         put_oath(old)
-        cred, public = create_credential(old)
+        cred, public = create_credential(old, alg=-8)
         old.select(OPENPGP)
         body = b"12345678" + PW3
         old.apdu(bytes([0, 0x24, 0, 0x83, len(body)]) + body)
+        pub = old.ctap(6, {1: 2, 2: 2})[1]
+        proto = Protocol2(pub[-2], pub[-3])
+        encrypted = proto.encrypt(image_operations.PIN.ljust(64, b"\x00"))
+        old.ctap(6, {1: 2, 2: 3, 3: proto.cose(),
+                     4: proto.authenticate(encrypted), 5: encrypted})
         assert calculate(old) == expected_oath(KEY)
     upgraded = work / "upgrade.flash"
     copy_store(store, upgraded)
@@ -369,7 +404,12 @@ def upgrade(args, work, report):
         assertion(new, cred, public)
         new.select(OPENPGP)
         new.apdu(bytes([0, 0x20, 0, 0x83, len(PW3)]) + PW3)
-    report["upgrade"] = "OATH key, resident FIDO signing key and changed OpenPGP PIN survived automatic migration"
+        pub = new.ctap(6, {1: 2, 2: 2})[1]
+        proto = Protocol2(pub[-2], pub[-3])
+        answer = new.ctap(6, {1: 2, 2: 5, 3: proto.cose(),
+                              6: proto.encrypt(hashlib.sha256(image_operations.PIN).digest()[:16])})
+        assert len(proto.decrypt(answer[2])) == 32, "old FIDO PIN did not yield a token"
+    report["upgrade"] = "OATH key, resident Ed25519 key and FIDO/OpenPGP PINs survived automatic migration"
     if args.incompatible_image:
         broken = work / "incompatible.flash"
         copy_store(store, broken)
@@ -481,11 +521,11 @@ def import_stage_halts(args, work, report):
     "import image started the stale NS transport"; the intact branch passes."""
     store = work / "import-stage.flash"
     shutil.copyfile(work / "basic.flash", store)
-    inspector = port()
+    fido, ccid, inspector = ports(3)
     with (work / "import-stage.log").open("w") as log:
         process = subprocess.Popen([
             str(args.emulator), "--image", str(args.import_image), "--store", str(store),
-            "--seed", SEED, "--fido-port", str(port()), "--ccid-port", str(port()),
+            "--seed", SEED, "--fido-port", str(fido), "--ccid-port", str(ccid),
             "--inspect-port", str(inspector),
         ], stdout=log, stderr=log)
         try:
@@ -539,7 +579,8 @@ def main():
     parser.add_argument("--incompatible-image", type=Path, help="scratch ELF with OATH FID base changed")
     parser.add_argument("--stack-regression", type=Path, help="scratch ELF with increased ML-DSA stack use")
     parser.add_argument("--work", type=Path, required=True, help="new directory for logs and emulated flash")
-    parser.add_argument("--only", choices=["basic", "stack", "operations", "upgrade", "cuts", "all"], default="all")
+    parser.add_argument("--only", choices=("basic", "stack", "upgrade", "cuts", "all", *image_operations.GROUPS),
+                        default="all")
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=False)
     for name in ("emulator", "image", "import_image", "gateway_image", "release_image", "incompatible_image", "stack_regression"):
@@ -553,11 +594,12 @@ def main():
     if args.stack_regression:
         assert report["images"]["image"] != report["images"]["stack_regression"], "stack mutant ELF is identical to baseline"
     try:
-        if args.only in ("all", "operations"):
+        if args.only == "all" or args.only in image_operations.GROUPS:
+            group = "operations" if args.only == "all" else args.only
             for label, elf in (("native_operations", None), ("image_operations", args.image)):
                 report[label] = {}
                 with device(args.emulator, elf, args.work / f"{label}.store", args.work, label) as dev:
-                    image_operations.run(dev, report[label])
+                    image_operations.run(dev, report[label], group)
         if args.only in ("all", "basic"):
             if args.gateway_image:
                 with device(args.emulator, args.gateway_image, args.work / "gateway.flash", args.work, "gateway") as image:
@@ -565,7 +607,8 @@ def main():
                     report["gateway_probes"] = "startup refusals and valid NS RAM controls completed; getInfo passed"
             with device(args.emulator, None, args.work / "native.store", args.work, "native") as native:
                 expected = transcript(native)
-            with device(args.emulator, args.image, args.work / "basic.flash", args.work, "basic") as image:
+            with device(args.emulator, args.image, args.work / "basic.flash", args.work, "basic",
+                        check_boot_led=True) as image:
                 observed = transcript(image)
                 assert observed == expected, f"native/image mismatch: {expected} != {observed}"
                 report["differential"] = observed

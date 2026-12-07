@@ -104,14 +104,14 @@ name = "arm-none-eabi-gcc"
 role = "compiler"
 provenance = "flake.lock:nixpkgs"
 pin = "31ecbaca1bdefa45dffc409f0250bd8039ea0010"
-statement = "Compiles rsk-rsa's C modexp core; ships in pkgs.gcc-arm-embedded (nix/firmware.nix:125). A second compiler in the image, which is why elf_gate.py holds a SET of DWARF producers rather than one."
+statement = "Compiles the Secure TrustZone C gateway; ships in pkgs.gcc-arm-embedded (nix/firmware.nix:125). A second compiler in the image, which is why elf_gate.py holds a SET of DWARF producers rather than one."
 
 [[tool]]
 name = "arm-none-eabi-as"
 role = "assembler"
 provenance = "flake.lock:nixpkgs"
 pin = "31ecbaca1bdefa45dffc409f0250bd8039ea0010"
-statement = "Assembles rsk-rsa's hand-written ARM asm. Same gcc-arm-embedded package as the C compiler; a row of its own because the assembler is one of the criterion's six categories."
+statement = "Assembles the code GCC emits for the Secure gateway. Same gcc-arm-embedded package as the C compiler; a row of its own because the assembler is one of the criterion's six categories."
 
 [[tool]]
 name = "cortex-m"
@@ -197,21 +197,6 @@ reason = "eachDefaultSystem plumbing (flake.nix:36). It emits no binary into any
 # criterion asks this file not to be.
 
 [[boundary]]
-id = "import:crates/rsk-rsa/src/lib.rs:bignum_modexp_private_exponent"
-provider = "arm-none-eabi-gcc"
-statement = "csrc/bignum_high_level.c:280. The private-exponent modexp, the one RSA signing runs; its arguments are secret key material and its contract (widths, endianness, temp size) is stated in csrc/bignum_high_level.h and nowhere the Rust compiler can see."
-
-[[boundary]]
-id = "import:crates/rsk-rsa/src/lib.rs:rsa_private_exp_crt"
-provider = "arm-none-eabi-gcc"
-statement = "csrc/bignum_high_level.c:296. CRT signing. Same header contract, and the one with the most operands: eleven, of which eight are pointers whose lengths Rust cannot check and three are the size_t lengths describing two of them. Counted off the signature itself, which crates/rsk-rsa/src/lib.rs:327-339 and the C definition spell operand for operand alike; it read `nine pointers` until 2026-09-02."
-
-[[boundary]]
-id = "import:crates/rsk-rsa/src/lib.rs:bignum_modexp_public_exponent"
-provider = "arm-none-eabi-gcc"
-statement = "csrc/bignum_high_level.c:69. Public-exponent modexp, the verify path. The only one of the three that returns a status; the negative returns are preconditions the C checks and the Rust signature does not."
-
-[[boundary]]
 id = "import:firmware/src/main.rs:_stack_end"
 provider = "flip-link"
 statement = "Not a function: a symbol whose ADDRESS is the datum. cortex-m-rt's link.x emits it and flip-link rewrites it when it inverts RAM, so the value MSPLIM is armed with is the linker's output and not the source's."
@@ -235,16 +220,6 @@ statement = "firmware/memory.x:32. The counter partition's flash offset, fenced 
 id = "import:firmware/src/main.rs:__kvcnt_end"
 provider = "rust-lld"
 statement = "firmware/memory.x:33. The end of the counter partition; scripts/check.sh:265 holds the partition table against __kvmain_start..__kvcnt_end."
-
-[[boundary]]
-id = "unit:crates/rsk-rsa/csrc/bignum_high_level.c"
-provider = "arm-none-eabi-gcc"
-statement = "The C half of rsa-armv7, compiled straight into the image by crates/rsk-rsa/build.rs and only when CARGO_CFG_TARGET_OS is `none`. It defines all three imported symbols above and calls the assembly below; csrc/bignum_high_level.h and csrc/bignum_config.h are its headers, inputs to this unit rather than units of their own."
-
-[[boundary]]
-id = "unit:crates/rsk-rsa/csrc/bignum_asm.S"
-provider = "arm-none-eabi-as"
-statement = "The hand-written Armv7-M assembly, preprocessed by gcc and assembled by as. Seven START_GLOBAL_FUNC symbols, none of them declared by any Rust extern block — the C above is their only caller. It is linked into .data so it executes from SRAM."
 
 [[boundary]]
 id = "export:firmware/src/trustzone/mod.rs:rsk_tz_readable_impl"

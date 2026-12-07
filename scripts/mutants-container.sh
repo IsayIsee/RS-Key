@@ -35,24 +35,46 @@ trap 'exit 143' TERM
 # Acquire ownership before starting tests; cancellation waits for the CID.
 (
   trap '' INT TERM
+  # Nix renames canonicalized read-only directories across parents.
   exec docker create --init --cidfile "$rsk_run/id" --name rsk-mutants-safe \
   --memory=4g --memory-swap=4g --cpus=2 --pids-limit=256 \
-  --cap-drop=ALL --cap-add=CHOWN --security-opt=no-new-privileges \
+  --cap-drop=ALL --cap-add=CHOWN --cap-add=DAC_OVERRIDE --security-opt=no-new-privileges \
   --mount "type=bind,src=$rsk_root,dst=/repo,readonly" \
-  --mount "type=bind,src=$rsk_output,dst=/work" \
   --mount type=volume,src=rsk-mutants-nix,dst=/nix \
-  --workdir=/repo --env CARGO_BUILD_JOBS=1 --env CARGO_HOME=/work/cargo-home --env TMPDIR=/tmp \
+  --workdir=/repo --env CARGO_BUILD_JOBS=1 --env CARGO_HOME=/nix/rsk-mutants-cargo-home --env TMPDIR=/tmp \
   --env "MUTANTS_SHARD=${MUTANTS_SHARD:-1/1}" --env MUTANTS_OUT=/work \
-  --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/repo \
   --env 'NIX_CONFIG=experimental-features = nix-command flakes
 sandbox = false
 build-users-group =
 max-jobs = 1
 cores = 1' \
   "$rsk_image" \
-  nix develop --profile /work/nix-profile 'git+file:///repo' \
-    -c ./scripts/mutants-all.sh "$@"
+  sh -ec '
+    # Nix uses libgit2, which reads the config file but ignores GIT_CONFIG_COUNT.
+    git config --global --add safe.directory /repo
+    # Reports must stay outside the read-only source mount.
+    mkdir -p /work/mutants.out
+    # The Nix image may have no env at the shebang path used by the test runners.
+    if [ ! -x /usr/bin/env ]; then
+      mkdir -p /usr/bin
+      ln -sf "$(command -v env)" /usr/bin/env
+    fi
+    exec nix develop --profile /work/nix-profile git+file:///repo -c ./scripts/mutants-all.sh "$@"
+  ' sh "$@"
 ) >/dev/null
-docker start --attach "$(cat "$rsk_run/id")" &
+rsk_container="$(cat "$rsk_run/id")"
+docker start --attach "$rsk_container" &
 rsk_docker_pid=$!
-wait "$rsk_docker_pid"
+rsk_status=0
+wait "$rsk_docker_pid" || rsk_status=$?
+
+# Docker copies results out as the host user, including partial reports on failure.
+if docker cp "$rsk_container:/work/mutants.out" "$rsk_run/"; then
+  if [ -e "$rsk_output/mutants.out" ]; then
+    mv "$rsk_output/mutants.out" "$rsk_run/previous-report"
+  fi
+  mv "$rsk_run/mutants.out" "$rsk_output/"
+elif [ "$rsk_status" -eq 0 ]; then
+  exit 1
+fi
+exit "$rsk_status"

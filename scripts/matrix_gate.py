@@ -181,12 +181,12 @@ ROW_TRANCHES = ("p0-launch", "p0b")
 #: catches only the collapse, never the slide, and losing four boards one at a
 #: time is how an axis quietly stops being an axis. Shrinking one for real is
 #: then a deliberate edit here, in the same diff as the shrink.
-#: FORK MODIFICATION (IsayIsee/RS-Key): 21 -> 25 and 6 -> 8. This fork ships four
-#: packages of its own (`firmware-display-lcd2`, `firmware-display-keys` and its
-#: two posture variants) and two board presets; re-derive the numbers from
+#: FORK MODIFICATION (IsayIsee/RS-Key): 21 -> 25 and 7 -> 9. This fork ships four
+#: packages of its own (`firmware-display-lcd2` and the three GEEK
+#: `display-keys` postures) and two board presets; re-derive the numbers from
 #: `nix/firmware.nix` and `firmware/boards/` after syncing upstream.
 FLOOR_PACKAGES = 25
-FLOOR_BOARDS = 8
+FLOOR_BOARDS = 9
 FLOOR_ROWS = 41
 #: A `why` or a settling question shorter than this is a placeholder rather than
 #: prose: `.strip()` alone let `"?"` and `"TODO"` stand as the question that would

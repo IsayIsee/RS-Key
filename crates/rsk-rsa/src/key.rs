@@ -162,7 +162,7 @@ impl RsaKey {
     /// base-blinded `(c·rᵉ)ᵈ·r⁻¹ mod n` with a fresh random `r` so the
     /// variable-time exponentiation cannot become a Marvin-style timing oracle,
     /// then Bellcore fault-checked (`mᵉ ≡ c mod n`). Writes `size()` big-endian
-    /// bytes to `out`. The asm CRT core is the fast path for a key of a width it
+    /// bytes to `out`. The fixed-width CRT core is the fast path for a key of a width it
     /// can take ([`crate::crt::private_op`]); this is the software one every
     /// other key still needs.
     pub(crate) fn private_op(
@@ -240,13 +240,17 @@ pub(crate) fn blind_pair(
         let raw = Secret::new(from_secret_be(&rb.expose()[..width]));
         let mut cand = Secret::new(raw.expose() % n);
         rb.wipe();
-        match cand
-            .expose()
-            .mod_inverse(n)
-            .map(Secret::new)
-            .and_then(|i| i.expose().to_biguint())
-        {
-            Some(inv) => return (cand, Secret::new(inv)),
+        let inverse = if width == crate::RSA_2048_BYTES {
+            crate::blind_inverse::inverse_2048(cand.expose(), n)
+        } else {
+            cand.expose()
+                .mod_inverse(n)
+                .map(Secret::new)
+                .and_then(|i| i.expose().to_biguint())
+                .map(Secret::new)
+        };
+        match inverse {
+            Some(inv) => return (cand, inv),
             None => cand.wipe(),
         }
     }

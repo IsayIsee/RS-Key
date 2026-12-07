@@ -77,9 +77,6 @@ Root inputs of `flake.lock` deliberately outside this TCB:
 | `RSK_NS_PROBE_PROGRESS` | export | `firmware/trustzone/nonsecure/src/probe.rs, #[unsafe(no_mangle symbol, unconditional` | `rustc` |
 | `RSK_NS_PROBE_TARGET` | export | `firmware/trustzone/nonsecure/src/probe.rs, #[unsafe(no_mangle symbol, unconditional` | `rustc` |
 | `TIMER1_IRQ_0` | export | `firmware/trustzone/nonsecure/src/time.rs, #[unsafe(no_mangle symbol, unconditional` | `rustc` |
-| `bignum_modexp_private_exponent` | import | `crates/rsk-rsa/src/lib.rs, extern "C", #[cfg(target_os = "none")]` | `arm-none-eabi-gcc` |
-| `bignum_modexp_public_exponent` | import | `crates/rsk-rsa/src/lib.rs, extern "C", #[cfg(target_os = "none")]` | `arm-none-eabi-gcc` |
-| `rsa_private_exp_crt` | import | `crates/rsk-rsa/src/lib.rs, extern "C", #[cfg(target_os = "none")]` | `arm-none-eabi-gcc` |
 | `__kvcnt_end` | import | `firmware/src/main.rs, extern "C", unconditional` | `rust-lld` |
 | `__kvcnt_start` | import | `firmware/src/main.rs, extern "C", unconditional` | `rust-lld` |
 | `__kvmain_end` | import | `firmware/src/main.rs, extern "C", unconditional` | `rust-lld` |
@@ -100,14 +97,12 @@ Root inputs of `flake.lock` deliberately outside this TCB:
 | `__rsk_scratch_exec_end` | import | `tests/tz_hardware/secure.rs, extern "C", unconditional` | `rust-lld` |
 | `__rsk_scratch_exec_load` | import | `tests/tz_hardware/secure.rs, extern "C", unconditional` | `rust-lld` |
 | `__rsk_scratch_exec_start` | import | `tests/tz_hardware/secure.rs, extern "C", unconditional` | `rust-lld` |
-| `crates/rsk-rsa/csrc/bignum_asm.S` | unit | `crates/rsk-rsa/build.rs, cc::Build` | `arm-none-eabi-as` |
-| `crates/rsk-rsa/csrc/bignum_high_level.c` | unit | `crates/rsk-rsa/build.rs, cc::Build` | `arm-none-eabi-gcc` |
 
 **Coverage against the six TCB categories.** Enumerated here, each with a pin held against its source file:
 
 - **assembler** — `arm-none-eabi-as`, `cortex-m`
 - **compiler** — `arm-none-eabi-gcc`, `rustc`
-- **ffi** — the 37 boundary(s) in the table above, each joined to the pinned tool that produces its foreign half
+- **ffi** — the 32 boundary(s) in the table above, each joined to the pinned tool that produces its foreign half
 - **linker** — `flip-link`, `rust-lld`
 
 Not enumerated by this generator at all, and not by any other:
@@ -198,7 +193,7 @@ The commands those steps run, as this gate reads them: `\` continuations joined,
 # 2. uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 # 3. uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
 # 4. uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-# 5. uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+# 5. uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 # 6. resolve tag
 case "$TAG" in
 v[0-9]*.[0-9]*.[0-9]*) ;;
@@ -354,9 +349,9 @@ The files that decide what a release is. A digest here covers the parts the tabl
 | File | sha256 |
 |---|---|
 | `.github/workflows/release.yml` | `9f4218cfb9869bc458be8076f2185af6bdb734598db9b49167557dca30324a05` |
-| `.github/workflows/release-build.yml` | `535f6e080ce71298219b7deebe421af07f178bd6d82713cfe389fa0633eb4d31` |
-| `nix/firmware.nix` | `ed5f63a31a56bbac54b68b22b2d73cecb22eb0f93bd94f25510cf1360437c1a7` |
-| `scripts/build.sh` | `0b482c2faf40cbeddc8b1555a322669b369610038b9f260bcdbeb8d4a6f94c64` |
+| `.github/workflows/release-build.yml` | `f2893db613d6e05f216c754cb6b5927ba37713c34b2e694c517ef08e87992c3b` |
+| `nix/firmware.nix` | `ae8f896c82392e28fab839c893b9029921792bb673c2d40cc27d56bf28b71ed5` |
+| `scripts/build.sh` | `48059de27f8d63748ab2aeb23cca71e84e93d281330be219e7b7a7130f923db4` |
 
 The CI code that runs them, pinned by commit:
 
@@ -366,7 +361,7 @@ The CI code that runs them, pinned by commit:
 | `DeterminateSystems/nix-installer-action` | `3138316df39ed29be04236d7ffc686fa525866aa` | v23 |
 | `nix-community/cache-nix-action` | `7df957e333c1e5da7721f60227dbba6d06080569` | v7.0.2 |
 | `actions/cache` | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` | v6.1.0 |
-| `sigstore/cosign-installer` | `6f9f17788090df1f26f669e9d70d6ae9567deba6` | v4.1.2 |
+| `sigstore/cosign-installer` | `881c63bd87e38389154debd8331404ce7ca8a3ab` | v4.1.4 |
 | `actions/attest-build-provenance` | `4d101475d8b20a2381f78447822ac1eab6504dd8` | v4.2.2 |
 
 The toolchain closure — `flake.lock`, `Cargo.lock` and the tools they pin — is the table above this section, and is deliberately not restated here: one copy, one place it can rot.

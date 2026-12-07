@@ -100,6 +100,8 @@ fn bench_with(name: &str, presence: PresenceMode) -> (PathBuf, Jobs, Arc<Signals
     assert_eq!(use_counter(&path), Some(0), "a freshly programmed slot");
 
     let (jobs, signals, device) = boot(&path, presence);
+    // Provisioning on a busy runner must not consume the touch/cancel deadline.
+    ask(&jobs, Job::OtpStatus);
     (path, jobs, signals, device)
 }
 
@@ -902,4 +904,27 @@ fn a_cancel_ends_a_config_lock_touch_on_its_own_channel() {
     assert_eq!(lock, Some(0), "a cancelled write armed the lock");
 
     shut_down(path, jobs, device);
+}
+
+#[test]
+fn the_panel_piv_signal_reaches_the_worker_once_and_preserves_the_fido_signal() {
+    let mut panel = crate::display::EmuDisplayHooks::new(
+        Rc::new(Cell::new(0)),
+        Rc::new(Cell::new(false)),
+        Queued::default(),
+        std::sync::Arc::new(crate::signals::Signals::default()),
+        Rc::new(|| {}),
+    );
+    let links = panel.links();
+    links.local_pin.set(true);
+    let mut worker = EmuHooks {
+        warm: false,
+        local_pin: links.local_pin,
+        local_piv: links.local_piv,
+    };
+    rsk_display::Hooks::note_local_piv_changed(&mut panel);
+    assert!(worker.local_piv_changed());
+    assert!(!worker.local_piv_changed());
+    assert!(worker.local_pin_changed());
+    assert!(!worker.local_pin_changed());
 }

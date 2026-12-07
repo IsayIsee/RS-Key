@@ -7,7 +7,7 @@
 //! protocol-mandated default OTP algorithm (RFC 4226/6238).
 
 use hkdf::Hkdf;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use rsk_sha256::Sha256;
 use sha1::Sha1;
 // SHA-512 (HMAC + the FIDO HKDF ratchet) uses the Cortex-M33-fast core; the
@@ -31,10 +31,7 @@ pub fn hmac_sha1(key: &[u8], msg: &[u8]) -> [u8; 20] {
 pub fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
     let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("HMAC accepts any key length");
     mac.update(msg);
-    let tag = mac.finalize().into_bytes();
-    let mut out = [0u8; 32];
-    out.copy_from_slice(&tag);
-    out
+    mac.finalize().into_bytes().into()
 }
 
 /// A command-local HMAC template; keep it in returned frames covered by the

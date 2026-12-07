@@ -38,6 +38,156 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-03
+
+<!-- @increase-anti-rollback-epoch{"reason": "Older firmware can restore the vendor PIN bypass, P-521 signing defect and weak RSA prime generation."} -->
+
+### TL;DR
+
+- **Back up before upgrading.** Boot migrates readable legacy storage to the
+  authenticated format and resumes an interrupted migration. Use v2-aware
+  firmware after migration. A 16 MB key provisioned before 0.4.8 still comes up
+  factory-empty because the storage offset moved.
+- **Check existing keys after upgrading.** Older firmware could generate RSA
+  keys with adjacent primes. Check previously device-generated keys and replace
+  vulnerable ones; an upgrade does not repair them. Replace P-521 signing keys
+  used with hostile inputs of 66 bytes or more on an older build.
+- **Block vulnerable firmware downgrades on secured devices.** Choose a rollback
+  version above every vulnerable image trusted by the board when signing this
+  update. See [anti-rollback](https://github.com/TheMaxMur/RS-Key/blob/v0.5.0/docs/anti-rollback.md).
+- **TrustZone in every build.** The Secure worker owns credentials and policy.
+  USB framing runs on the Non-secure side. Build the combined image with
+  `nix build .#firmware` or `nix develop -c bash scripts/build.sh`.
+- **Bitmerse Romu has its own UF2.** Choose the `romu` image for the 2 MiB
+  RP2354A board with a discrete RGB LED and a touch pad.
+- **Provisioned devices seal OTP page 58 during boot** after migration and
+  a flash scrub. PIN-dependent records can delay sealing until migration
+  completes. The [production guide](https://github.com/TheMaxMur/RS-Key/blob/v0.5.0/docs/production.md)
+  covers the status checks and recovery steps.
+- **Authenticated storage and mirrored retry counters.** Damaged or unreadable
+  records cause storage errors instead of triggering factory defaults. FIDO,
+  PIV and OpenPGP PIN retries and OATH HOTP use the mirrored journal.
+- **RSA arithmetic is now in Rust.** Public and private exponentiation, CRT
+  and the Montgomery kernels share the Rust implementation on host and device.
+  RSA-2048 signing took about 155 ms on the 150 MHz RP2350 in an SRAM benchmark
+  that included blinding and the Bellcore check (bcdDevice `0x0BE9`).
+- **Compatibility and tools.** PIV serves a default Card Capability Container
+  for Windows. The CLI and TUI recognize Linux PC/SC readers by USB serial.
+  The Waveshare V2 display supports CST3530 touch. `rsk flash` verifies the
+  release signature and pins provenance checks to the release tag when `gh`
+  is installed. Seed export requires current host tools (`rsk` 0.3.57 or
+  `rsk-tui` 0.3.24); older export requests are refused.
+
+### Detailed changes
+
+- Run PIV RSA-4096 image generation in its own CI job, so it does not share
+  the operations suite's three-hour budget. Keep every generated-key signature,
+  stack, core1 and SRAM-residue check and the existing per-job time limit.
+
+- Accept cargo-mutants' singular `1 mutant tested` summary in both mutation
+  runner modes instead of reporting a completed one-mutant run as unfinished.
+
+- Publish the retired presence scope before clearing cancellation, so a FIDO
+  CANCEL arriving between the stores cannot cancel the next local panel prompt
+  (bcdDevice `0x0BF6`).
+
+- `rsk` 0.3.57 recovers an abandoned MSE channel and retries its handshake once
+  without a reconnect or any seed change.
+
+- Update `curve25519-dalek` to 5.1.0 for RUSTSEC-2026-0620, the AVX-512
+  scalar-multiplication defect. RP2350 uses the unaffected serial backend;
+  key and credential formats remain unchanged.
+
+- Add a transport regression test that catches a held new-session frame being
+  discarded during USB epoch reset.
+
+- Keep silent FIDO assertions, U2F authentication and configuration writes from
+  evicting audit history through interleaving or repeated reboots. Repeats reuse
+  a matching live entry across boots; the next new host entry still records
+  `BOOT`. Enable OpenPGP's crate-wide parser lints and replace unchecked dynamic
+  accesses with checked status-word failures (bcdDevice `0x0BF5`). Stored record
+  formats and audit export encodings are unchanged.
+
+- Align P-521 ECDSA's message conversion with RFC 6979 for inputs of 66 bytes
+  or more, closing nonce-based private-key recovery (C2). Ordinary GPG SHA-512
+  signatures are unchanged. Replace keys used with hostile long inputs on an
+  older build. Reject empty P-521 and Brainpool ECDSA input before nonce generation.
+- Require the device PIN for sensitive vendor commands even when a clientPIN
+  token is present (C3). Refuse non-ES256/P-256 credentials through U2F (H2).
+- Preserve a live MSE channel on repeated handshakes and bind export token MACs
+  to the handshake's device public key (H3). Every export names its handshake
+  public key, including without a clientPIN. Use updated `rsk` or `rsk-tui`;
+  older export requests are refused.
+- Revoke the PIV host session when the panel changes its PIN, PUK or management
+  key (H4). Seal the Secure stack before entering Non-secure code (M1).
+- Use the checked two-stage page-58 sealing path for legacy `LOCK58`, after a
+  fresh scrub (M3). Check current OTP capability before typing a button ticket.
+- Preserve cancellation received before a presence wait, reject built-in UV
+  while a PIN change is required, charge short OpenPGP old-PIN guesses as failed
+  attempts, and accept the access-code portion of a keyboard-HID SWAP frame.
+- Correct the FIDO/SSH silent-assertion guides and OATH PIN touch description.
+  Legacy import after the latch remains enabled for compatibility; document
+  the raw-flash downgrade and its effect on PINs and export finalization (H1).
+  These changes use bcdDevice `0x0BF4`, `rsk` 0.3.56 and `rsk-tui` 0.3.24.
+
+- Restart RSA prime searches from independent entropy after every accepted
+  prime and enforce the FIPS 186-5 prime-distance bound during generation
+  (bcdDevice `0x0BF3`). Existing key records remain readable. Previously
+  device-generated RSA keys can have adjacent primes and must be checked
+  and replaced if vulnerable; updating firmware does not repair those keys.
+
+- Share cipher 0.5, AEAD 0.6 and crypto-common 0.2 across firmware symmetric
+  crypto, preserving legacy CFB/3DES, sealed records, fixed nonce/tag widths
+  and ChaCha key wiping (bcdDevice `0x0BF2`, `rsk-tui` 0.3.23).
+- Share digest 0.11, SHA-1/SHA-2 0.11 and HMAC/HKDF 0.13 across firmware
+  consumers, retaining the local SHA compression cores, PIN derivation and
+  existing sealed records (bcdDevice `0x0BF1`, `rsk-tui` 0.3.22).
+- Move Ed25519 and X25519 to Dalek 3 with the shared Curve25519 5 backend
+  and signature 3 traits, preserving stored keys and credential formats
+  (bcdDevice `0x0BF0`).
+- Trim unused USB report serialization and allocator backends, keep the RSA
+  primality oracle in host tests, share SHAKE and fixed-capacity collections
+  across applets, and use local panel options instead of a second display
+  driver. Protocols, storage formats and capacities are unchanged
+  (bcdDevice `0x0BEF`, `rsk-tui` 0.3.21).
+
+- Derive the FIDO record nonce and legacy CBC IV directly from their inputs
+  (bcdDevice 0x0BED). The on-flash formats are unchanged.
+
+- Add the Bitmerse Romu board profile and release image, with its active-high
+  touch sensor and common-anode RGB driver from Jaydeep Dhrangdhariya.
+  `rsk hw` recognizes the Romu LED driver (bcdDevice 0x0BEC, `rsk` 0.3.55).
+
+- Reject FIDO relying-party records with mismatched domain hashes on read
+  and simplify SHA-256 outputs and encrypted-record parsing (bcdDevice 0x0BEB).
+
+- Validate the relying-party hash before sealing legacy FIDO metadata
+  (bcdDevice 0x0BEA).
+
+- Speed up RSA-2048 signing with batched blinding inversion and fixed-width
+  Montgomery kernels (bcdDevice 0x0BE9).
+
+- Speed up Montgomery squaring and reduction on the RP2350 (bcdDevice 0x0BE8).
+
+- Move RSA Montgomery multiplication, squaring and reduction to Rust on host
+  and device. Process four limbs at a time and store prime-sieve residues as
+  16-bit values to reduce SRAM use (bcdDevice 0x0BE7).
+
+- Move RSA modular subtraction, the Montgomery inverse and conversion to
+  Montgomery form to Rust (bcdDevice 0x0BE6).
+
+- Move RSA private exponentiation and CRT recombination to Rust while
+  retaining the Thumb-2 arithmetic (bcdDevice 0x0BE5).
+
+- Run RSA's fixed public exponentiation in Rust, backed by the existing
+  Thumb-2 Montgomery arithmetic on the device (bcdDevice 0x0BE4).
+
+- Use `nix build .#firmware` for the default TrustZone image. The duplicate
+  `firmware-trustzone` package has been removed.
+
+- Switch the status LED from boot to idle when USB configuration completes,
+  before the first applet command (bcdDevice 0x0BE3).
+
 - Serve the PIV Card Capability Container by default for Windows key-container
   opens, while preserving a provisioned container. Support the CST3530 touch
   controller on the Waveshare V2 display board (bcdDevice 0x0BE2).
@@ -748,6 +898,24 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
   counter no longer tells two fork builds apart. (bcdDevice 0x0BE2.)
 
 ### Fixed
+
+- Keep complete FIDO HID responses through temporary USB IN backpressure instead
+  of silently dropping their remaining fragments after 500 ms. A fresh request,
+  the active CBOR channel's CANCEL or a USB session change still reclaims a
+  stalled response; cancellation retains its terminal error reply.
+  `bcdDevice` 0x0BED → 0x0BEE.
+- Repair CI coverage cache keys for combined profiles, use Nix's libclang for
+  MC/DC, allow Nix to rename read-only directories in the mutation container,
+  reserve swap for the heavy Kani solver, and allow the full condition-coverage
+  storage and eight-seed Miri sweeps to finish. Record the reviewed applicability
+  exceptions for the new heapless advisories in `docs/limitations.md`.
+- Repair the weekly mutation sweep: cover geometry, text buffers, storage
+  boundaries and cached read proofs, settings persistence and displayed units,
+  PIV PIN flows, PIN title scrolling, audit event classes, wipe-failure notices,
+  P-384 precomputation and keyboard reply flags; document reviewed survivors and remove
+  obsolete entries. Keep generated font data under the existing regeneration
+  check. Optimize host mutation builds and balance whole-file shards without
+  splitting baseline counts. Scope deep-check cancellation to its branch.
 
 - OATH keeps damaged access-code and OTP-PIN records configured. Empty or
   truncated owner records cannot reopen the applet, expose password-safe
@@ -3644,7 +3812,7 @@ the release carries the flag, the decision stays yours
   The exclusion's stated ground was that two of the three defended sites live in
   `firmware/`, which has no host tests by construction. **One did.** The
   scratch-word carry's model conjunct is `Boot`'s `lock' = recorded`, and that
-  assignment is `restore_pin_lock` in `crates/rsk-fido/src/state.rs:449-452`;
+  assignment is `restore_pin_lock` in `crates/rsk-fido/src/state.rs:442-445`;
   `firmware/src/pin_lock.rs` holds the register encode, not the restore. The
   marker-after-lap order really was in `firmware/` — where a patch scores
   `build-broke` and never a kill — which is why the entry under *Changed* moved
@@ -4709,7 +4877,7 @@ the release carries the flag, the decision stays yours
   because the fallback needs `otp_key.is_some()` and every PIV test that offers a
   wrong PIN runs without one; the single test that does provision an OTP key only
   ever offers the correct PIN. `a_wrong_pin_is_refused_on_the_kbase_fallback_path`
-  closes it. The FIDO twin at `clientpin.rs:761` reads identically and is not the
+  closes it. The FIDO twin at `clientpin.rs:764` reads identically and is not the
   same shape — its `ct_eq` is inside the block, so a widened guard still cannot
   write. The tree as shipped is correct; this is the test that was missing. No
   firmware behaviour change.
@@ -6804,7 +6972,7 @@ the release carries the flag, the decision stays yours
   in `makecredential_tests.rs` carry 1024-byte buffers now, so the mutant's
   evidence is the registration and not a changed status code.
   **What stays narrow is one conjunct, and it is named:** `~tok.live`. Above
-  `state.rs:530` the same touch SPENDS a live token without binding it, and tier
+  `state.rs:527` the same touch SPENDS a live token without binding it, and tier
   A has no word for that edge — its `UseMc` admits an authorized event only
   under `~pinSet \/ (live /\ permissionMc)` and its `Consumed` requires the rpId
   binding this path never makes. Under `~tok.live`,
@@ -16874,7 +17042,8 @@ family that keeps the "enterprise" features in the open tree.
   signature of it, and a CycloneDX SBOM. See
   [docs/releases.md](docs/releases.md) to verify a download.
 
-[Unreleased]: https://github.com/TheMaxMur/RS-Key/compare/v0.4.11...HEAD
+[Unreleased]: https://github.com/TheMaxMur/RS-Key/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/TheMaxMur/RS-Key/compare/v0.4.11...v0.5.0
 [0.4.11-isk.2]: https://github.com/IsayIsee/RS-Key/releases/tag/v0.4.11-isk.2
 [0.4.11-isk.1]: https://github.com/IsayIsee/RS-Key/releases/tag/v0.4.11-isk.1
 [0.4.10-isk.2]: https://github.com/IsayIsee/RS-Key/releases/tag/v0.4.10-isk.2

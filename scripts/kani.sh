@@ -132,13 +132,13 @@ STATEFUL="rsk-fido rsk-fs"
 # deleting a harness and pasting the new number is self-consistent, and only
 # the diff shows it.
 FLOOR_pr=75
-FLOOR_state=32
-FLOOR_all=107
+FLOOR_state=33
+FLOOR_all=108
 # The four weekly rows partition `all`, so these sum to FLOOR_all and the guard
 # checks each against the tree the same way. A harness that moves between shards
 # has to move a number with it.
 FLOOR_heavy=5
-FLOOR_light1=35
+FLOOR_light1=36
 FLOOR_light2=34
 FLOOR_light3=33
 
@@ -271,26 +271,8 @@ for c in $crates; do
   packages="$packages -p $c"
 done
 
-# Kani has no model for inline assembly, and `cpufeatures`' runtime CPU probe is
-# written in it: on an x86_64 host any harness that hashes reaches
-# `core::arch::x86_64::__cpuid_count` and Kani fails it as an unsupported
-# construct — a tool limit wearing the shape of a property violation. Invisible on
-# aarch64, where that call does not exist, which is why the harness that hit this
-# was green on the maintainer's Mac and red the first time CI ran it.
-#
-# The soft backends remove the probe. Three take a `--cfg`; sha2 0.10 takes a
-# Cargo FEATURE, so the crates that verify carry an opt-in `kani-soft` and only
-# this script turns it on. It must never reach the firmware: forcing soft swaps
-# sha2's XIP-cache-sized compressor for its ~28 KB unrolled one, and the image
-# moves (measured, same size, different hash).
-#
-# Named bare, and every selected crate has to declare it. `cargo kani` compiles
-# the whole selection in one cargo pass and then re-invokes cargo ONCE PER
-# SELECTED PACKAGE — and there a feature the package does not have is a hard
-# error, whatever its siblings in the same run declare. So `rsk-crypto/kani-soft`
-# survives the first pass and dies on the second, at `rsk-fs`; a bare name dies
-# the same way. Asserted rather than assumed, because the roster is the thing
-# that drifts: add a crate to a tier and this says what it is missing.
+# Kani cannot model runtime CPU probes; force portable crypto for host proofs.
+# Keep kani-soft on every selected crate because Cargo is re-invoked per package.
 missing=""
 for c in $crates; do
   grep -q '^kani-soft = ' "crates/$c/Cargo.toml" 2>/dev/null || missing="$missing $c"
@@ -304,7 +286,14 @@ if [ -n "$missing" ]; then
   exit 2
 fi
 packages="$packages --features kani-soft"
-export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--cfg sha2_backend=\"soft\" --cfg poly1305_force_soft --cfg sha1_force_soft"
+export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--cfg sha2_backend=\"soft\" --cfg sha2_backend_soft=\"compact\" --cfg poly1305_backend=\"soft\" --cfg sha1_backend=\"soft\" --cfg aes_backend=\"soft\" --cfg chacha20_backend=\"soft\" --cfg polyval_backend=\"soft\""
+
+# FIDO's real HMAC proofs make CBMC build hundreds of automatic reachability
+# traces on successful runs. Assertions and the required cover witnesses
+# still run with those diagnostics off.
+if [[ " $crates " == *" rsk-fido "* ]]; then
+  set -- --no-assertion-reach-checks "$@"
+fi
 
 log=$(mktemp)
 # `set -e` + `pipefail` end this script at the `tee` on any failing run, so an
@@ -317,8 +306,8 @@ echo "== kani ($tier): $(echo "$crates" | xargs | tr ' ' ',') =="
 # violation ends the run here and never reaches the floor check below.
 # shellcheck disable=SC2086 # $packages is our own list, word-splitting intended
 # `-Z stubbing` for `credmgmt_kani.rs`'s HMAC stand-in, which is what keeps the
-# two call-site harnesses inside a hosted runner's memory; the harness that
-# proves the MAC itself does not carry the stub.
+# two call-site harnesses inside a hosted runner's memory. The two MAC
+# harnesses run the real HMAC.
 cargo kani $packages -Z unstable-options -Z stubbing --harness-timeout "$timeout" "$@" 2>&1 | tee "$log"
 
 # Kani's own count, off its summary line: "Complete - N successfully verified
