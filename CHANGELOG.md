@@ -38,6 +38,27 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 ## [Unreleased]
 
+## [0.5.0-isk.1] - 2026-12-07
+
+> **This is the fork's build of upstream `v0.5.0`.** The upstream security
+> content applies in full: back up before upgrading, and check device-generated
+> RSA keys (see [0.5.0] below). The fork ships six images — the Waveshare
+> RP2350-GEEK (`display-keys`, three postures) and the RP2350-Touch-LCD-2"
+> (`display-lcd2`, three postures) — and `bcdDevice` 0x0BF6 follows the upstream
+> baseline.
+
+<!-- @increase-anti-rollback-epoch{"reason": "Older firmware can restore the vendor PIN bypass, P-521 signing defect and weak RSA prime generation."} -->
+
+### Changed
+
+- Merge upstream `v0.5.0` (`174509cb`); the [0.5.0] section below is the
+  authoritative changelog for the firmware, and this entry records only the
+  fork's part on top of it.
+- Keep the fork's display stack on the new boot and storage code: the touchless
+  GEEK (`display-keys`), the 2" CST816D touch build (`display-lcd2`) and the
+  calibration tool. `mipidsi` leaves with upstream; the panel transport is
+  `display_panel` on `embedded-graphics`.
+
 ## [0.5.0] - 2026-12-03
 
 <!-- @increase-anti-rollback-epoch{"reason": "Older firmware can restore the vendor PIN bypass, P-521 signing defect and weak RSA prime generation."} -->
@@ -17055,6 +17076,7 @@ family that keeps the "enterprise" features in the open tree.
 
 [Unreleased]: https://github.com/TheMaxMur/RS-Key/compare/v0.5.0...HEAD
 [0.5.0]: https://github.com/TheMaxMur/RS-Key/compare/v0.4.11...v0.5.0
+[0.5.0-isk.1]: https://github.com/IsayIsee/RS-Key/releases/tag/v0.5.0-isk.1
 [0.4.11-isk.2]: https://github.com/IsayIsee/RS-Key/releases/tag/v0.4.11-isk.2
 [0.4.11-isk.1]: https://github.com/IsayIsee/RS-Key/releases/tag/v0.4.11-isk.1
 [0.4.10-isk.2]: https://github.com/IsayIsee/RS-Key/releases/tag/v0.4.10-isk.2
