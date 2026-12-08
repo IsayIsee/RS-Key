@@ -1137,7 +1137,7 @@ pub fn slot_status<S: Storage>(dev: &Device, fs: &mut Fs<S>) -> [SlotStatus; 4] 
         touch: false,
     }; 4];
     let mut rec = SlotRecord::vacant();
-    for (i, fid) in (EF_OTP_SLOT1..=EF_OTP_SLOT_LAST).enumerate() {
+    for (slot, fid) in out.iter_mut().zip(EF_OTP_SLOT1..=EF_OTP_SLOT_LAST) {
         if try_read_slot(dev, fs, fid, &mut rec)
             .ok()
             .flatten()
@@ -1148,7 +1148,7 @@ pub fn slot_status<S: Storage>(dev: &Device, fs: &mut Fs<S>) -> [SlotStatus; 4] 
         let buf = rec.expose();
         let tkt = buf[OFF_TKT_FLAGS];
         let cfg = buf[OFF_CFG_FLAGS];
-        out[i] = SlotStatus {
+        *slot = SlotStatus {
             kind: if is_chal_resp_slot(tkt, cfg) {
                 SlotKind::ChallengeResponse
             } else if tkt & TKT_OATH_HOTP != 0 {
