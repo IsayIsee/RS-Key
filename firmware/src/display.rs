@@ -135,16 +135,19 @@ pub fn backlight_cfg(duty: u16) -> PwmConfig {
     // `PwmConfig` is `#[non_exhaustive]`, so build from Default and set fields.
     let mut cfg = PwmConfig::default();
     cfg.top = BL_TOP;
-    // Scale the divider: the default is 1, putting the period at
-    // clk_sys/(top+1) = 160 MHz/256 = 1.6 µs (625 kHz). Every backlit board here
-    // switches its backlight through an SS8050 low-side transistor, whose ~0.3–0.5 µs
-    // storage delay is a third of that period — so the duty range compresses at the
-    // top (measured on the 2": duty 135 and duty 255 are indistinguishable). ×16 puts
-    // the period at 25.6 µs, where the delay is ~2% of it: 39 kHz, far above flicker.
-    // The chopper also couples into the touch controller: on the 2" bench the false
-    // frames a poll occasionally reads are noticeably rarer at full duty — a steady
-    // level, so no current edges at all — than at any dimmed one (2026-09-29).
-    cfg.divider *= 16;
+    #[cfg(feature = "display-lcd2")]
+    {
+        // Scale the divider: the default is 1, putting the period at
+        // clk_sys/(top+1) = 160 MHz/256 = 1.6 µs (625 kHz). Every backlit board here
+        // switches its backlight through an SS8050 low-side transistor, whose ~0.3–0.5 µs
+        // storage delay is a third of that period — so the duty range compresses at the
+        // top (measured on the 2": duty 135 and duty 255 are indistinguishable). ×16 puts
+        // the period at 25.6 µs, where the delay is ~2% of it: 39 kHz, far above flicker.
+        // The chopper also couples into the touch controller: on the 2" bench the false
+        // frames a poll occasionally reads are noticeably rarer at full duty — a steady
+        // level, so no current edges at all — than at any dimmed one (2026-09-29).
+        cfg.divider *= 16;
+    }
     // The compare register is per channel, and a channel whose compare stays 0 is
     // held low for the whole period — so a board whose backlight hangs off
     // channel B (this fork's GEEK wiring shares slice 6 B, the 2" uses slice 7 B)
@@ -292,22 +295,28 @@ fn read_report(i2c: &mut TouchI2c) -> Option<rsk_ui::Point> {
 }
 
 impl TouchPad for Touch {
-    /// Read the first finger's coordinate, if any. What comes back is in the *controller's*
-    /// frame; the board's range maps it onto the panel's, refusing a reading outside that
-    /// range rather than pinning it to the edge (`scale`).
+    /// Read the first finger's coordinate, if any. A board that declares a touch range
+    /// maps it onto the panel's (refusing outside, `scale`); a board without one reads
+    /// the controller's frame as the panel's, which is upstream's rule.
     ///
     /// A report the controller announced comes first — that is where the vendor's own driver
     /// reads, and the only trace a tap shorter than our poll interval leaves. Past it this is
     /// the poll our screens need for a *level*: they hold a press for as long as the finger
     /// is down, and the announcement rate is not a contract to build that on.
     fn read(&mut self) -> Option<rsk_ui::Point> {
-        let range = crate::BUILD_DISPLAY_TOUCH_RANGE.unwrap_or(rsk_ui::touch::TouchRange::IDENTITY);
         let announced = ANNOUNCED_REPORT.swap(NO_REPORT, Ordering::Relaxed);
-        if announced != NO_REPORT {
-            let p = rsk_ui::Point::new((announced >> 12) as u16, (announced & 0x0FFF) as u16);
-            return range.map(p);
+        let raw = if announced != NO_REPORT {
+            Some(rsk_ui::Point::new(
+                (announced >> 12) as u16,
+                (announced & 0x0FFF) as u16,
+            ))
+        } else {
+            self.read_raw()
+        };
+        match crate::BUILD_DISPLAY_TOUCH_RANGE {
+            Some(range) => raw.and_then(|p| range.map(p)),
+            None => raw,
         }
-        self.read_raw().and_then(|p| range.map(p))
     }
 }
 
