@@ -676,7 +676,7 @@ formal/README.md	crates/rsk-display/src/gates.rs	117-206	pub(super) fn local_pin
 formal/README.md	crates/rsk-display/src/gates.rs	129-131	PinScope::Device => rsk_fido::passkeys::device_pin_retries_left(&mut fs),	};
 formal/README.md	crates/rsk-display/src/gates.rs	142-149	let mut pin = Secret::<[u8; 64]>::zeroed();	let ends_host_token = scope == PinScope::Fido && retries.is_some_and(|left| left > 0);
 formal/README.md	crates/rsk-display/src/pin.rs	769-779	let _ = rsk_ui::render_erasing(&mut self.frame());	.is_ok();
-formal/README.md	crates/rsk-display/src/power.rs	63-82	pub(super) fn poll_touch(&mut self) -> TouchPoll {	}
+formal/README.md	crates/rsk-display/src/power.rs	63-82	}	self.locked = true;
 formal/README.md	crates/rsk-display/src/presence.rs	111-118	let mut last_num: u16 = 0;	// no signature is ever produced without the deliberate on-screen hold.
 formal/README.md	crates/rsk-display/src/presence.rs	192-192	// a release wait a finger already down approves the card in the same	// a release wait a finger already down approves the card in the same
 formal/README.md	crates/rsk-fido/src/clientpin.rs	145-145	match req.subcommand {	match req.subcommand {
@@ -805,9 +805,10 @@ formal/README.md	crates/rsk-openpgp/src/putdata.rs	60-66	pub fn write_authorized
 formal/README.md	crates/rsk-openpgp/src/putdata.rs	268-271	pub fn put_pw_status<S: Storage>(fs: &mut Fs<S>, sess: &Session, data: &[u8]) -> Sw {	}
 formal/README.md	crates/rsk-openpgp/src/terminate.rs	184-184	let mut deleted = 0u32;	let mut deleted = 0u32;
 formal/README.md	crates/rsk-openpgp/src/terminate.rs	216-216	if deleted > WIPE_MAX_DELETES {	if deleted > WIPE_MAX_DELETES {
-formal/README.md	crates/rsk-piv/src/auth.rs	58-70	/// Refines `RSKeyAppletPolicies!PivOperationNeedsSlotPolicy` — SEC-POL-001.	}
-formal/README.md	crates/rsk-piv/src/auth.rs	67-67	PINPOLICY_ALWAYS => sess.has_pin && sess.pin_fresh,	PINPOLICY_ALWAYS => sess.has_pin && sess.pin_fresh,
-formal/README.md	crates/rsk-piv/src/auth.rs	117-121	/// nothing clears the PIN's own status — 9B included, hence `is_key`.	self.sess.pin_fresh = false;
+formal/README.md	crates/rsk-piv/src/auth.rs	58-70	fn pin_satisfied(sess: &Session, pinpol: u8) -> bool {	match algo {
+formal/README.md	crates/rsk-piv/src/auth.rs	63-63	PINPOLICY_ALWAYS => sess.has_pin && sess.pin_fresh,	PINPOLICY_ALWAYS => sess.has_pin && sess.pin_fresh,
+formal/README.md	crates/rsk-piv/src/auth.rs	115-119	fn spend_pin(&mut self) {	}
+formal/README.md	crates/rsk-piv/src/auth.rs	117-121	self.sess.pin_fresh = false;	/// The slot's EC key, bound to the algorithm the host asked for — and the point
 formal/README.md	crates/rsk-piv/src/files.rs	690-690	if deleted > RESET_MAX_DELETES {	if deleted > RESET_MAX_DELETES {
 formal/README.md	crates/rsk-piv/src/lib.rs	195-198	fn set_pin(&mut self, verified: bool) {	}
 formal/README.md	crates/rsk-piv/src/lib.rs	212-227	fn reset(&mut self) {	}
@@ -862,8 +863,8 @@ formal/RSKeyAppletPolicies.tla	crates/rsk-otp/src/lib.rs	673-677	let unmatched =
 formal/RSKeyAppletPolicies.tla	crates/rsk-otp/src/lib.rs	713-721	// The replay position is a PAIR — the record's persisted use counter and	}
 formal/RSKeyAppletPolicies.tla	crates/rsk-otp/src/record.rs	138-138	let (counter, new_session, bumped) = counter::next_use_counter(typed, session);	let (counter, new_session, bumped) = counter::next_use_counter(typed, session);
 formal/RSKeyAppletPolicies.tla	crates/rsk-otp/src/tests.rs	1824-1824	fn configure_does_not_rewind_the_session_counter() {	fn configure_does_not_rewind_the_session_counter() {
-formal/RSKeyAppletPolicies.tla	crates/rsk-piv/src/auth.rs	62-70	fn pin_satisfied(sess: &Session, pinpol: u8) -> bool {	}
-formal/RSKeyAppletPolicies.tla	crates/rsk-piv/src/auth.rs	118-122	/// Refines `RSKeyAppletPolicies!PivAlwaysSpendsFreshness` — SEC-POL-002.	}
+formal/RSKeyAppletPolicies.tla	crates/rsk-piv/src/auth.rs	62-70	// the VERIFY must also be unspent — see [`GenAuth::spend_pin`].	match algo {
+formal/RSKeyAppletPolicies.tla	crates/rsk-piv/src/auth.rs	118-122	}	/// of no return for [`Self::spend_pin`]. Measured on a YubiKey 5.7.4: once a
 formal/RSKeyAppletSeams.tla	crates/rsk-device/src/ccid.rs	104-122	pub struct CcidApplets<'a, S: Storage, R: rsk_sdk::Rng + 'static, VP: rsk_vendor::Platform> {	enabled_caps: u16,
 formal/RSKeyAppletSeams.tla	crates/rsk-device/src/ccid.rs	403-418	/// Drop the selected applet's security status on an ICC power transition, so a	self.disp.reset_card(&mut applets, &mut *fsb);
 formal/RSKeyAppletSeams.tla	crates/rsk-device/src/ctap.rs	217-221	EF_PIN, EF_RP, MAX_RESIDENT_CREDENTIALS,	let pin_size = fs.size(EF_PIN);
@@ -892,8 +893,8 @@ formal/RSKeyAppletSeams.tla	crates/rsk-openpgp/src/pin.rs	209-221	/// Refines `R
 formal/RSKeyAppletSeams.tla	crates/rsk-openpgp/src/pin.rs	289-291	// comparison, but a YubiKey 5.7.4 clears exactly the addressed	// stops PSO:CDS and the admin surface instead of leaving them open.
 formal/RSKeyAppletSeams.tla	crates/rsk-openpgp/src/pso.rs	44-48	let spends = (apdu.p1, apdu.p2) == (0x9E, 0x9A) && sess.has_pw1;	}
 formal/RSKeyAppletSeams.tla	crates/rsk-openpgp/src/putdata.rs	60-66	pub fn write_authorized(sess: &Session, fid: u16) -> bool {	}
-formal/RSKeyAppletSeams.tla	crates/rsk-piv/src/auth.rs	61-69	/// skips the PIN; listing known gated values made unknown bytes ungated.	}
-formal/RSKeyAppletSeams.tla	crates/rsk-piv/src/auth.rs	117-121	/// nothing clears the PIN's own status — 9B included, hence `is_key`.	self.sess.pin_fresh = false;
+formal/RSKeyAppletSeams.tla	crates/rsk-piv/src/auth.rs	61-69	// "verified every time immediately before" (SP 800-73-4 pt1 §3.2.1 Table 5):	fn mgm_crypt(algo: u8, key: &[u8], data: &mut [u8], dir: Dir) -> Result<(), Sw> {
+formal/RSKeyAppletSeams.tla	crates/rsk-piv/src/auth.rs	117-121	self.sess.pin_fresh = false;	/// The slot's EC key, bound to the algorithm the host asked for — and the point
 formal/RSKeyAppletSeams.tla	crates/rsk-piv/src/lib.rs	177-191	/// A private-key operation at any PIN-gated slot spends this one alone	impl Session {
 formal/RSKeyAppletSeams.tla	crates/rsk-piv/src/lib.rs	195-198	fn set_pin(&mut self, verified: bool) {	}
 formal/RSKeyAppletSeams.tla	crates/rsk-piv/src/lib.rs	212-227	fn reset(&mut self) {	}
@@ -1120,8 +1121,8 @@ formal/RSKeyTransport.tla	crates/rsk-usb/src/ctaphid.rs	507-510	if seq != self.s
 formal/RSKeyTransport.tla	crates/rsk-usb/src/ctaphid.rs	1037-1049	async fn write_frames<S, T, F>(sink: &mut S, cid: u32, cmd: u8, data: &[u8], mut timeout: F)	}
 formal/RSKeyTransport.tla	crates/rsk-usb/src/ctaphid_tests.rs	479-479	fn write_frames_abandons_when_host_stalls() {	fn write_frames_abandons_when_host_stalls() {
 formal/RSKeyTransport.tla	crates/rsk-usb/src/ctaphid_tests.rs	501-501	fn write_frames_writes_every_frame_when_host_drains() {	fn write_frames_writes_every_frame_when_host_drains() {
-formal/RSKeyTrustedDisplay.tla	crates/rsk-display/src/power.rs	63-82	pub(super) fn poll_touch(&mut self) -> TouchPoll {	}
-formal/RSKeyTrustedDisplay.tla	crates/rsk-display/src/power.rs	64-75	match self.touch.read() {	},
+formal/RSKeyTrustedDisplay.tla	crates/rsk-display/src/power.rs	54-57	match self.touch.read() {	None
+formal/RSKeyTrustedDisplay.tla	crates/rsk-display/src/power.rs	63-82	}	self.locked = true;
 formal/RSKeyTrustedDisplay.tla	crates/rsk-display/src/presence.rs	82-82	/// Refines `RSKeyTrustedDisplay!ConfirmNamesTheOperation` — SEC-DISP-001.	/// Refines `RSKeyTrustedDisplay!ConfirmNamesTheOperation` — SEC-DISP-001.
 formal/RSKeyTrustedDisplay.tla	crates/rsk-display/src/presence.rs	111-118	let mut last_num: u16 = 0;	// no signature is ever produced without the deliberate on-screen hold.
 formal/RSKeyTrustedDisplay.tla	crates/rsk-display/src/presence.rs	192-192	// a release wait a finger already down approves the card in the same	// a release wait a finger already down approves the card in the same
@@ -1182,8 +1183,8 @@ formal/comutants.toml	crates/rsk-otp/src/tests.rs	2577-2577	assert_eq!(pos, (*pi
 formal/comutants.toml	crates/rsk-otp/src/tests.rs	2585-2585	fn a_boot_whose_advance_is_refused_types_nothing_until_it_lands() {	fn a_boot_whose_advance_is_refused_types_nothing_until_it_lands() {
 formal/comutants.toml	crates/rsk-otp/src/tests.rs	2616-2616	assert!(	assert!(
 formal/comutants.toml	crates/rsk-otp/src/tests.rs	2737-2737	assert_ne!(first, second, "the second press re-typed the first code");	assert_ne!(first, second, "the second press re-typed the first code");
-formal/comutants.toml	crates/rsk-piv/src/auth.rs	67-67	PINPOLICY_ALWAYS => sess.has_pin && sess.pin_fresh,	PINPOLICY_ALWAYS => sess.has_pin && sess.pin_fresh,
-formal/comutants.toml	crates/rsk-piv/src/auth.rs	119-123	fn spend_pin(&mut self) {	}
+formal/comutants.toml	crates/rsk-piv/src/auth.rs	63-63	PINPOLICY_ALWAYS => sess.has_pin && sess.pin_fresh,	PINPOLICY_ALWAYS => sess.has_pin && sess.pin_fresh,
+formal/comutants.toml	crates/rsk-piv/src/auth.rs	115-119	fn spend_pin(&mut self) {	}
 formal/comutants.toml	crates/rsk-piv/src/keygen.rs	600-600	if !sess.has_mgm {	if !sess.has_mgm {
 formal/comutants.toml	crates/rsk-piv/src/lib.rs	195-198	fn set_pin(&mut self, verified: bool) {	}
 formal/comutants.toml	crates/rsk-piv/src/lib.rs	314-314	if p1 != 0x00 || !self.sess.has_mgm || !is_key(p2) {	if p1 != 0x00 || !self.sess.has_mgm || !is_key(p2) {

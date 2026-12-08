@@ -141,8 +141,8 @@ PadDone ==
                     /\ stale' = s
               /\ UNCHANGED << pending, viol >>
 
-\* The finger lifts: the level-based controller sees no contact, `poll_touch`
-\* re-arms, and the next press is fresh (crates/rsk-display/src/power.rs:64-75).
+\* The finger lifts: the level-based controller sees no contact, `armed_touch`
+\* re-arms, and the next press is fresh (crates/rsk-display/src/power.rs:54-57).
 Lift ==
     /\ shown = Card
     /\ stale

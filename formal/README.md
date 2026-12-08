@@ -1475,7 +1475,7 @@ it.
 | `BugCardResetKeepsStatus` | `crates/rsk-device/src/ccid.rs:403-418` — the ICC power transition | `NoStatusOutsideItsSelection` | 29 states |
 | `BugAdminOpensKeyOps` | `e5da38b` taken back out: PW3 standing in for PW1/PW2 | `NoKeyOpOnTheAdminStatus` | 67 states |
 | `BugFailedChangeKeepsStatus` | `aa47867` taken back out: a refused OTP-PIN change that leaves the safe open | `NoStatusAfterARefusedAuth` | 74 states |
-| `BugPinFreshNotSpent` | `crates/rsk-piv/src/auth.rs:117-121` — one VERIFY, one key operation | `NoKeyOpOnTheAdminStatus` | 45 states |
+| `BugPinFreshNotSpent` | `crates/rsk-piv/src/auth.rs:115-119` — one VERIFY, one key operation | `NoKeyOpOnTheAdminStatus` | 45 states |
 | `BugPinFreshOutlivesPin` | the selection clamp removed, so `pin_fresh` survives after `has_pin` is cleared | `NoKeyOpOnTheAdminStatus` | 42 states |
 | `BugSigPinNotSpent` | `crates/rsk-openpgp/src/keys.rs:473-488` — the same shape one applet over, PW1 valid for one PSO:CDS | `NoKeyOpOnTheAdminStatus` | 212 states |
 | `BugUserStatusOpensAdmin` | a *user* status opening the admin surface — the converse `BugAdminOpensKeyOps` cannot express | `NoKeyOpOnTheAdminStatus` | 48 states |
@@ -1839,7 +1839,7 @@ assertion rather than taking a suite down with it.
   failures read "expected 9000, got 6982" — not one was an operation that should
   have been refused succeeding. The faithful mutant is green, and the reason is
   the finding: `pin_fresh` has exactly one reader,
-  `crates/rsk-piv/src/auth.rs:67`, **conjoined** with the status it refines, so a freshness that outlives `has_pin` authorises
+  `crates/rsk-piv/src/auth.rs:63`, **conjoined** with the status it refines, so a freshness that outlives `has_pin` authorises
   nothing.
 - `BugCardResetKeepsStatus` was patched by neutering the whole `reset_card`
   call, which also stops the SELECTION being dropped — and the only test that
