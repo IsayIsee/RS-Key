@@ -323,9 +323,9 @@ The build step and the reproducibility gate iterate the same list, and a differe
 | `firmware-display-keys` | `rs-key-<tag>-display-keys.uf2` | `--features display-keys`, `board = "waveshare-geek"`, `flashSize = "16M"`, `ledKind = "none"` |
 | `firmware-display-keys-strong-pin` | `rs-key-<tag>-display-keys-strong-pin.uf2` | `--features display-keys,strong-pin`, `board = "waveshare-geek"`, `flashSize = "16M"`, `ledKind = "none"` |
 | `firmware-display-keys-always-uv` | `rs-key-<tag>-display-keys-always-uv.uf2` | `--features display-keys,always-uv`, `board = "waveshare-geek"`, `flashSize = "16M"`, `ledKind = "none"` |
-| `firmware-display-lcd2` | `rs-key-<tag>-display-lcd2.uf2` | `--features display`, `board = "waveshare-touch-lcd-2"`, `flashSize = "16M"`, `ledKind = "none"` |
-| `firmware-display-lcd2-strong-pin` | `rs-key-<tag>-display-lcd2-strong-pin.uf2` | `--features display,strong-pin`, `board = "waveshare-touch-lcd-2"`, `flashSize = "16M"`, `ledKind = "none"` |
-| `firmware-display-lcd2-always-uv` | `rs-key-<tag>-display-lcd2-always-uv.uf2` | `--features display,always-uv`, `board = "waveshare-touch-lcd-2"`, `flashSize = "16M"`, `ledKind = "none"` |
+| `firmware-display-lcd2` | `rs-key-<tag>-display-lcd2.uf2` | `--features display,display-lcd2`, `board = "waveshare-touch-lcd-2"`, `flashSize = "16M"`, `ledKind = "none"` |
+| `firmware-display-lcd2-strong-pin` | `rs-key-<tag>-display-lcd2-strong-pin.uf2` | `--features display,display-lcd2,strong-pin`, `board = "waveshare-touch-lcd-2"`, `flashSize = "16M"`, `ledKind = "none"` |
+| `firmware-display-lcd2-always-uv` | `rs-key-<tag>-display-lcd2-always-uv.uf2` | `--features display,display-lcd2,always-uv`, `board = "waveshare-touch-lcd-2"`, `flashSize = "16M"`, `ledKind = "none"` |
 
 ### Inside the sandbox
 
@@ -352,7 +352,7 @@ The files that decide what a release is. A digest here covers the parts the tabl
 |---|---|
 | `.github/workflows/release.yml` | `9f4218cfb9869bc458be8076f2185af6bdb734598db9b49167557dca30324a05` |
 | `.github/workflows/release-build.yml` | `2a7e98a37e7de8ad6d40e670bb1ae80e977d2e154b49025b452dd26a6f640a67` |
-| `nix/firmware.nix` | `b415d007f32ceaed1a470d89e983b70df3209461709b6fd29f1b5326024ca7c5` |
+| `nix/firmware.nix` | `19f29bf89d61a71e06319b6becc9c7c48045b3d683d8bc3fb31ff36e9e568242` |
 | `scripts/build.sh` | `48059de27f8d63748ab2aeb23cca71e84e93d281330be219e7b7a7130f923db4` |
 
 The CI code that runs them, pinned by commit:

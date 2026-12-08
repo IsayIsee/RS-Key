@@ -741,7 +741,7 @@ owner = "maintainer"
 settled_by = "ruling"
 text = """
 The 2" touch display as a shipped flavor (`BOARD=waveshare-touch-lcd-2`, \
-`--features display`, 16 MB, `LED_KIND=none`): the preset the \
+`--features display,display-lcd2`, 16 MB, `LED_KIND=none`): the preset the \
 `waveshare-touch-lcd-2` column above describes, with the feature that actually \
 compiles the touch flow. That column is wholly unexercised because no row built \
 the preset; this one is the build the release ships, so the two now differ in \
