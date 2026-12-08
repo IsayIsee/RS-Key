@@ -36,6 +36,7 @@ pub(super) fn render<D: DrawTarget<Color = Rgb565>>(
                 ][usize::from(flags % 4)],
                 pin_set: enabled,
                 passkeys: u16::from(byte(2)),
+                no_host_info: flags & 16 != 0,
             }),
         ),
         12 => {
@@ -64,6 +65,7 @@ pub(super) fn render<D: DrawTarget<Color = Rgb565>>(
                 brightness: byte(2) % BRIGHTNESS_LEVELS + 1,
                 timeout_secs: TIMEOUT_CHOICES[usize::from(byte(4)) % TIMEOUT_CHOICES.len()],
                 sleep_secs: SLEEP_CHOICES[usize::from(byte(5)) % SLEEP_CHOICES.len()],
+                nohost_idx: byte(3) % NOHOST_CHOICES.len() as u8,
                 version: u16::from(byte(6)),
                 chipid: u64::from(byte(7)),
                 device_pin_set: enabled,
