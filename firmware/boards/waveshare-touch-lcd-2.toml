@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 RS-Key contributors
 #
-# Waveshare RP2350-Touch-LCD-2 — the trusted-display build.
+# Waveshare RP2350-Touch-LCD-2 — the trusted-display build (`display-lcd2`).
 # ST7789T3 240×320 panel over a PIO serial link on *this* board's spi0 pins
 # (GP18 CLK / GP19 MOSI, not the 2.8"'s GP10/11), CST816D touch on i2c0
 # (GP12/GP13). Backlight PWM on GPIO15, slice 7 channel B — driven through an

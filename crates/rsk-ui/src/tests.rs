@@ -287,11 +287,18 @@ fn settings_root_rows_map_in_order() {
 
 #[test]
 fn display_rows_map_in_order() {
+    #[cfg(feature = "display-lcd2")]
     let want = [
         DisplayEntry::Brightness,
         DisplayEntry::Sleep,
         DisplayEntry::Timeout,
         DisplayEntry::NoHost,
+    ];
+    #[cfg(not(feature = "display-lcd2"))]
+    let want = [
+        DisplayEntry::Brightness,
+        DisplayEntry::Sleep,
+        DisplayEntry::Timeout,
     ];
     assert_eq!(want.len() as u16, DISPLAY_ROWS);
     for (i, &e) in want.iter().enumerate() {

@@ -16,6 +16,10 @@ workspace = true
 # backend. It exists because `cargo kani` re-invokes cargo once per selected
 # package, so the feature must name something on every crate a tier selects.
 kani-soft = []
+# The 2" board's display adaptations: seven perceptual backlight steps and the
+# no-host-info settings row. Off, the UI is upstream's five steps and three
+# Display rows.
+display-lcd2 = []
 
 [dependencies]
 # The renderer is generic over `embedded_graphics::DrawTarget<Color = Rgb565>`, so

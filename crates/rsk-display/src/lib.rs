@@ -296,11 +296,20 @@ impl DeviceKeys {
 /// the firmware's `backlight_cfg`) eats enough of each cycle that the LED never
 /// visibly lights. So the steps are even *across the range the hardware can show*
 /// — 12..=255, perceptually 25%..100% — not across an arithmetic 0..100%.
+#[cfg(feature = "display-lcd2")]
 const BL_DUTY: [u16; BRIGHTNESS_LEVELS as usize] = [12, 29, 55, 91, 135, 190, 255];
 
 /// Map a brightness level (`1..=BRIGHTNESS_LEVELS`) to a backlight duty (compare).
 fn level_duty(level: u8) -> u16 {
-    BL_DUTY[level.clamp(1, BRIGHTNESS_LEVELS) as usize - 1]
+    #[cfg(feature = "display-lcd2")]
+    {
+        BL_DUTY[level.clamp(1, BRIGHTNESS_LEVELS) as usize - 1]
+    }
+    #[cfg(not(feature = "display-lcd2"))]
+    {
+        let l = level.clamp(1, BRIGHTNESS_LEVELS) as u16;
+        (l * BL_TOP) / BRIGHTNESS_LEVELS as u16
+    }
 }
 
 /// A four-bit off-screen `DrawTarget` over the PIN title band. Coordinates are absolute,

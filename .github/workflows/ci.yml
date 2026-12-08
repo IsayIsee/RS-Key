@@ -274,7 +274,7 @@ jobs:
           # instead of a CST328, and the backlight on another PWM slice. This
           # row is what builds its board file on every push.
           - name: board-waveshare-touch-lcd-2
-            args: "--features display"
+            args: "--features display,display-lcd2"
             env: "BOARD=waveshare-touch-lcd-2"
           - name: board-abrobot-4m
             args: ""

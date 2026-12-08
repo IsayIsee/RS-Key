@@ -875,6 +875,7 @@ fn brightness_levels_are_ordered() {
     }
 }
 
+#[cfg(feature = "display-lcd2")]
 #[test]
 fn brightness_levels_are_perceptually_even_across_the_usable_range() {
     // Perception goes as the square root-ish of the duty (`duty^(1/2.2)`), so an even
@@ -1113,7 +1114,10 @@ fn boot_restores_the_saved_display_settings() {
         .expect("EF_DISPLAY");
     let ui = env.ui(Pad::idle());
     assert_eq!(ui.brightness, cfg.brightness);
+    #[cfg(feature = "display-lcd2")]
     assert_eq!(ui.no_host_idx, cfg.nohost_idx);
+    #[cfg(not(feature = "display-lcd2"))]
+    assert_eq!(ui.no_host_idx, rsk_ui::settings_store::DEFAULT_NOHOST_IDX);
     assert_eq!(
         SLEEP_TIMEOUT_MS.load(Ordering::Relaxed),
         cfg.sleep_secs as u32 * 1000

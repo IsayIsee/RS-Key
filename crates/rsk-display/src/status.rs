@@ -170,6 +170,10 @@ where
     /// `now` is a parameter rather than read here so the host tests can step the clock
     /// instead of sleeping through the shortest delay the menu offers.
     pub(super) fn tick_no_host(&mut self, now: Instant) {
+        if !cfg!(feature = "display-lcd2") {
+            self.no_host_info = false;
+            return;
+        }
         if status_to_kind(self.hooks.led_status()) != StatusKind::Boot {
             self.host_seen = true;
             self.no_host_info = false;

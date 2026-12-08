@@ -459,18 +459,23 @@ fn adjust_controls<D: DrawTarget<Color = Rgb565>>(t: &mut D) -> Result<(), D::Er
 }
 
 /// A row of `BRIGHTNESS_LEVELS` segments, the first `filled` lit green — a coarse
-/// gauge, centered above the −/+ controls. The segment width is derived from the
-/// panel: a fixed width has to fit the widest level count, and at seven steps the
-/// 32 px one ran the last segment off the glass.
+/// gauge, centered above the −/+ controls. The 2" derives the width from the panel
+/// (seven 32 px steps would run the last segment off the glass); five steps keep the
+/// fixed 32 px.
 fn level_bar<D: DrawTarget<Color = Rgb565>>(t: &mut D, filled: u8) -> Result<(), D::Error> {
-    /// Side margin, matching the settings rows' indent so the gauge lines up with
-    /// the list above it.
-    const BAR_SIDE: u16 = 13;
     const SEG_H: u16 = 28;
     const SEG_GAP: u16 = 8;
     const BAR_Y: i32 = 96;
     let total = BRIGHTNESS_LEVELS as u16;
-    let seg_w = (PANEL_W - 2 * BAR_SIDE - (total - 1) * SEG_GAP) / total;
+    #[cfg(feature = "display-lcd2")]
+    let seg_w = {
+        /// Side margin, matching the settings rows' indent so the gauge lines up
+        /// with the list above it.
+        const BAR_SIDE: u16 = 13;
+        (PANEL_W - 2 * BAR_SIDE - (total - 1) * SEG_GAP) / total
+    };
+    #[cfg(not(feature = "display-lcd2"))]
+    let seg_w: u16 = 32;
     let span = total * seg_w + (total - 1) * SEG_GAP;
     let x0 = MIDX - span as i32 / 2;
     for i in 0..total {

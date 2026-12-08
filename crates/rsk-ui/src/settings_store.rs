@@ -5,11 +5,12 @@
 //! trusted-display firmware reads at boot and writes when the user edits them in
 //! Settings → Display.
 //!
-//! The block is `[brightness, sleep_secs_be(2), flags, nohost_idx]` (5 bytes): the
-//! backlight level (`1..=BRIGHTNESS_LEVELS`), the display-sleep timeout in seconds
-//! (`0` = Off), a flags byte ([`FLAG_PIN_DECLINED`] — the user chose "continue
+//! The block is `[brightness, sleep_secs_be(2), flags]` (4 bytes): the backlight
+//! level (`1..=BRIGHTNESS_LEVELS`), the display-sleep timeout in seconds (`0` =
+//! Off), and a flags byte ([`FLAG_PIN_DECLINED`] — the user chose "continue
 //! without a device PIN" at first-run, so the panel must not re-prompt — and
-//! [`FLAG_SCRAMBLE_PIN`]), and the no-host-info delay index ([`NOHOST_CHOICES`]).
+//! [`FLAG_SCRAMBLE_PIN`]). The 2" build (`display-lcd2`) appends the no-host-info
+//! delay index ([`NOHOST_CHOICES`]) as a fifth byte.
 //! The **touch timeout** is *not* here — it persists in the phy record's
 //! `PresenceTimeout` tag (shared with `rsk hw --touch-timeout`), so it keeps one
 //! source of truth.
@@ -27,8 +28,12 @@
 //! unit-testable on the host; `firmware/src/display.rs` owns the live brightness
 //! field and the `SLEEP_TIMEOUT_MS` atomic and marshals them through here.
 
-/// `EF_DISPLAY` length: `[brightness, sleep_secs_be(2), flags, nohost_idx]`.
+/// `EF_DISPLAY` length: `[brightness, sleep_secs_be(2), flags]`, plus the 2"'s
+/// `nohost_idx` when `display-lcd2` is on.
+#[cfg(feature = "display-lcd2")]
 pub const CONF_LEN: usize = 5;
+#[cfg(not(feature = "display-lcd2"))]
+pub const CONF_LEN: usize = 4;
 
 /// The original layout (`[brightness, sleep_secs_be(2)]`, no flags byte). A record
 /// written before the flags byte existed is exactly this long; [`DisplayConfig::apply_block`]
@@ -112,8 +117,8 @@ impl Default for DisplayConfig {
 }
 
 impl DisplayConfig {
-    /// Pack into the wire block: `[brightness, sleep_secs_be, flags, nohost_idx]`
-    /// (big-endian sleep, matching the phy record's byte order).
+    /// Pack into the wire block: `[brightness, sleep_secs_be, flags]`, plus the 2"'s
+    /// `nohost_idx` (big-endian sleep, matching the phy record's byte order).
     pub fn encode(&self) -> [u8; CONF_LEN] {
         let s = self.sleep_secs.to_be_bytes();
         let mut flags = 0;
@@ -123,7 +128,14 @@ impl DisplayConfig {
         if self.scramble_pin {
             flags |= FLAG_SCRAMBLE_PIN;
         }
-        [self.brightness, s[0], s[1], flags, self.nohost_idx]
+        #[cfg(feature = "display-lcd2")]
+        {
+            [self.brightness, s[0], s[1], flags, self.nohost_idx]
+        }
+        #[cfg(not(feature = "display-lcd2"))]
+        {
+            [self.brightness, s[0], s[1], flags]
+        }
     }
 
     /// Overlay a stored block onto `self`, field by field: each field is read from
@@ -141,6 +153,7 @@ impl DisplayConfig {
             self.pin_declined = b[3] & FLAG_PIN_DECLINED != 0;
             self.scramble_pin = b[3] & FLAG_SCRAMBLE_PIN != 0;
         }
+        #[cfg(feature = "display-lcd2")]
         if b.len() >= CONF_LEN {
             self.nohost_idx = b[4];
         }

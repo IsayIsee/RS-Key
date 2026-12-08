@@ -248,7 +248,7 @@ fn rebooting_notice_matches_its_literal_layout() {
     assert!(!actual.oob && !expected.oob);
 }
 
-/// The brightness gauge: seven gap-separated segments, the first `filled` lit. The span,
+/// The brightness gauge: gap-separated segments, the first `filled` lit. The span,
 /// centre, per-segment stride and the `i < filled` boundary are all pinned by literals.
 #[test]
 fn level_bar_segments_match_their_literal_geometry() {
@@ -257,8 +257,11 @@ fn level_bar_segments_match_their_literal_geometry() {
         level_bar(&mut actual, filled).unwrap();
 
         let mut expected = Rec::new();
-        // `(PANEL_W - 2 * 13 - (7 - 1) * 8) / 7`: the derived width at seven steps.
+        // Seven steps derive 23 px; upstream's five keep the fixed 32 px.
+        #[cfg(feature = "display-lcd2")]
         const SEG_W: u16 = 23;
+        #[cfg(not(feature = "display-lcd2"))]
+        const SEG_W: u16 = 32;
         const SEG_H: u16 = 28;
         const SEG_GAP: u16 = 8;
         const BAR_Y: i32 = 96;

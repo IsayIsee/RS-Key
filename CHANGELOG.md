@@ -38,6 +38,14 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 ## [Unreleased]
 
+### Changed
+
+- The 2" adaptations are the 2"'s alone: the seven-step perceptual backlight and
+  the no-host-info card/settings are behind `display-lcd2`, enabled only by the
+  RP2350-Touch-LCD-2 presets. Every other display build keeps upstream's five
+  steps and has no no-host settings row.
+- The PIV touch prompt no longer names the slot; the consent text is upstream's.
+
 ## [0.5.0-isk.1] - 2026-12-07
 
 > **This is the fork's build of upstream `v0.5.0`.** The upstream security

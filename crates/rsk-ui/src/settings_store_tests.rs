@@ -5,7 +5,10 @@ use super::*;
 
 #[test]
 fn conf_len_matches_layout() {
+    #[cfg(feature = "display-lcd2")]
     assert_eq!(CONF_LEN, 5);
+    #[cfg(not(feature = "display-lcd2"))]
+    assert_eq!(CONF_LEN, 4);
     assert_eq!(FLAGS_LEN, 4);
     assert_eq!(CORE_LEN, 3);
 }
@@ -27,13 +30,14 @@ fn encode_decode_roundtrip() {
         sleep_secs: 120,
         pin_declined: true,
         scramble_pin: false,
-        nohost_idx: 1,
+        nohost_idx: DEFAULT_NOHOST_IDX,
     };
     let mut got = DisplayConfig::default();
     got.apply_block(&cfg.encode());
     assert_eq!(got, cfg);
 }
 
+#[cfg(feature = "display-lcd2")]
 #[test]
 fn encode_layout_is_brightness_then_be_sleep_then_flags_then_nohost() {
     let b = DisplayConfig {
@@ -152,7 +156,7 @@ fn longer_future_block_reads_known_prefix() {
         sleep_secs: 30,
         pin_declined: true,
         scramble_pin: false,
-        nohost_idx: 2,
+        nohost_idx: DEFAULT_NOHOST_IDX,
     };
     let mut b = [0u8; 7];
     b[..CONF_LEN].copy_from_slice(&cfg.encode());
@@ -216,11 +220,14 @@ fn apply_block_no_panic_and_idempotent_over_random_slices() {
         } else {
             assert!(!a.pin_declined); // default
         }
+        #[cfg(feature = "display-lcd2")]
         if len >= CONF_LEN {
             assert_eq!(a.nohost_idx, block[4]);
         } else {
             assert_eq!(a.nohost_idx, DEFAULT_NOHOST_IDX);
         }
+        #[cfg(not(feature = "display-lcd2"))]
+        assert_eq!(a.nohost_idx, DEFAULT_NOHOST_IDX);
     }
 }
 
@@ -235,7 +242,10 @@ fn all_ones_block_loads_without_panic() {
     assert_eq!(got.sleep_secs, 0xFFFF);
     assert!(got.pin_declined);
     // raw too; `nohost_secs` clamps it to a listed choice before anything uses it
+    #[cfg(feature = "display-lcd2")]
     assert_eq!(got.nohost_idx, 0xFF);
+    #[cfg(not(feature = "display-lcd2"))]
+    assert_eq!(got.nohost_idx, DEFAULT_NOHOST_IDX);
 }
 
 /// The scramble bit rides the flags byte that already existed, so the record does not

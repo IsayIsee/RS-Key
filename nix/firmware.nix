@@ -384,7 +384,7 @@ in
       ledKind = "none";
       cargoFlags = [
         "--features"
-        "display"
+        "display,display-lcd2"
       ];
     };
     # Security-posture variants of the 2", standalone like the GEEK's pair.
@@ -395,7 +395,7 @@ in
       ledKind = "none";
       cargoFlags = [
         "--features"
-        "display,strong-pin"
+        "display,display-lcd2,strong-pin"
       ];
     };
     firmware-display-lcd2-always-uv = mkFirmware {
@@ -405,7 +405,7 @@ in
       ledKind = "none";
       cargoFlags = [
         "--features"
-        "display,always-uv"
+        "display,display-lcd2,always-uv"
       ];
     };
     # Touchless screen + button flavor for the Waveshare RP2350-GEEK (and, going

@@ -615,10 +615,12 @@ pub enum SettingsPage {
 }
 
 /// Discrete backlight steps the brightness page cycles through (1 = dimmest kept on,
-/// never 0 — the menu never blanks the panel you're navigating). Seven steps, chosen
-/// against the hardware's own floor; `rsk-display`'s duty table says why they are not
-/// an arithmetic split of the PWM range.
+/// never 0 — the menu never blanks the panel you're navigating). Seven on the 2"
+/// (its duty table is perceptual); five, upstream's count, on the other display builds.
+#[cfg(feature = "display-lcd2")]
 pub const BRIGHTNESS_LEVELS: u8 = 7;
+#[cfg(not(feature = "display-lcd2"))]
+pub const BRIGHTNESS_LEVELS: u8 = 5;
 /// Touch-timeout choices in seconds the timeout page steps between.
 pub const TIMEOUT_CHOICES: [u16; 5] = [10, 20, 30, 60, 120];
 /// Display-sleep choices in seconds the sleep page steps between; the final `0` is the
@@ -754,18 +756,25 @@ pub const fn settings_row_entry(i: u16) -> RootEntry {
     }
 }
 
-/// Number of Display sub-page rows (Brightness / Display sleep / Touch timeout / No-host
-/// info).
+/// Number of Display sub-page rows (Brightness / Display sleep / Touch timeout; the 2"
+/// adds No-host info).
+#[cfg(feature = "display-lcd2")]
 pub const DISPLAY_ROWS: u16 = 4;
+#[cfg(not(feature = "display-lcd2"))]
+pub const DISPLAY_ROWS: u16 = 3;
 
 /// The Display entry on row `i`, in list order (the two screen-output knobs first, then the
-/// touch timeout, then the no-host delay).
+/// touch timeout; the 2" adds the no-host delay).
 pub const fn display_row_entry(i: u16) -> DisplayEntry {
     match i {
         0 => DisplayEntry::Brightness,
         1 => DisplayEntry::Sleep,
+        #[cfg(feature = "display-lcd2")]
         2 => DisplayEntry::Timeout,
+        #[cfg(feature = "display-lcd2")]
         _ => DisplayEntry::NoHost,
+        #[cfg(not(feature = "display-lcd2"))]
+        _ => DisplayEntry::Timeout,
     }
 }
 

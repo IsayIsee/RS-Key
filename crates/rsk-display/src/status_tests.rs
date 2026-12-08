@@ -443,6 +443,7 @@ fn a_sleeping_panel_ignores_everything_but_a_wake_source() {
 /// tick, so leaving it armed redraws over the card ten times a second — the bench
 /// symptom of getting this wrong was the card appearing with the spinner still
 /// spinning on top of it.
+#[cfg(feature = "display-lcd2")]
 #[test]
 fn the_no_host_card_is_not_pulsed_over_by_the_spinner() {
     let env = Env::new();
@@ -474,6 +475,7 @@ fn the_no_host_card_is_not_pulsed_over_by_the_spinner() {
 /// The no-host clock: it starts in the boot state, the delay flips the card up, and a
 /// host configuring the device ends it for good — a later detach must not put the panel
 /// back to claiming there is no USB host, which would be false.
+#[cfg(feature = "display-lcd2")]
 #[test]
 fn a_configured_host_ends_the_no_host_clock_for_good() {
     let env = Env::new();
