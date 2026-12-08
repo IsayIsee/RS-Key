@@ -302,13 +302,6 @@ impl Pad {
         Self::from(vec![None], Some(p))
     }
 
-    /// A contact already on the glass at the first poll and never lifting — the
-    /// shape [`hold`](Self::hold) cannot express, because its leading untouched
-    /// sample arms the contact it holds as a tap.
-    pub fn resting(p: rsk_ui::Point) -> Self {
-        Self::from(vec![], Some(p))
-    }
-
     /// [`Self::taps`], then a finger down on `p` for three times the polls a hold needs to
     /// commit, then lifted: the hold a confirm screen at the end of those taps waits for. A
     /// flow that never commits, or reads on past it, sees the finger go instead of hanging.
