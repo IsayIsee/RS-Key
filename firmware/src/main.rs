@@ -1424,6 +1424,7 @@ async fn main(spawner: Spawner) {
             None
         } else {
             Some(Output::new(
+                // SAFETY: a board-config touch pin that `main` hands to no other driver.
                 unsafe { embassy_rp::gpio::AnyPin::steal(BUILD_DISPLAY_TP_RST) },
                 Level::High,
             ))
@@ -1475,6 +1476,7 @@ async fn main(spawner: Spawner) {
             // `DEV_KEY_Config` in the C ones), so the pull is part of the hardware
             // reference this fork had no reason to drive the other way (2026-09-29).
             let irq = Input::new(
+                // SAFETY: a board-config touch pin that `main` hands to no other driver.
                 unsafe { embassy_rp::gpio::AnyPin::steal(BUILD_DISPLAY_TOUCH_IRQ) },
                 Pull::Up,
             );
@@ -1524,9 +1526,21 @@ async fn main(spawner: Spawner) {
         // different site than the touch build's block for the same pads: two
         // byte-identical sites cannot be keyed apart (platform_gate `~n` rule).
         let cs = Output::new(unsafe { AnyPin::steal(BUILD_DISPLAY_CS) }, Level::High);
-        let dc = Output::new(unsafe { AnyPin::steal(BUILD_DISPLAY_DC) }, Level::Low);
-        let rst = Output::new(unsafe { AnyPin::steal(BUILD_DISPLAY_RST) }, Level::High);
-        let bl = Output::new(unsafe { AnyPin::steal(BUILD_DISPLAY_BL_PIN) }, Level::High);
+        let dc = Output::new(
+            // SAFETY: a display control pad proven disjoint from every other driver's pins.
+            unsafe { AnyPin::steal(BUILD_DISPLAY_DC) },
+            Level::Low,
+        );
+        let rst = Output::new(
+            // SAFETY: a display control pad proven disjoint from every other driver's pins.
+            unsafe { AnyPin::steal(BUILD_DISPLAY_RST) },
+            Level::High,
+        );
+        let bl = Output::new(
+            // SAFETY: a display control pad proven disjoint from every other driver's pins.
+            unsafe { AnyPin::steal(BUILD_DISPLAY_BL_PIN) },
+            Level::High,
+        );
         let mut damage_key_bytes = [0u8; 16];
         rsk_sdk::Rng::fill(&mut *rng_ref.borrow_mut(), &mut damage_key_bytes);
         let damage_key = [
