@@ -38,6 +38,12 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 ## [Unreleased]
 
+### Security
+
+- `rsk-tui`'s lockfile moves `serde_json` to 1.0.157, closing
+  RUSTSEC-2026-0649 / -0650 / -0659 (published 2026-12-06). Host tooling only;
+  the firmware's lockfile was not affected.
+
 ### Changed
 
 - The 2" adaptations are the 2"'s alone: the seven-step perceptual backlight and
