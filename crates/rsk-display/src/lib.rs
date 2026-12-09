@@ -514,7 +514,7 @@ where
     /// ever configured.
     no_host_idx: u8,
     /// When the current run without a configured host began, and whether it has passed
-    /// the delay above. Wall-clock ([`Ui::tick_no_host`]), so a blanked panel or a long
+    /// the delay above. Wall-clock ([`Local::tick_no_host`]), so a blanked panel or a long
     /// host ceremony does not postpone the switch.
     no_host_since: Option<Instant>,
     no_host_info: bool,
