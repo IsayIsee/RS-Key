@@ -38,6 +38,8 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 ## [Unreleased]
 
+## [0.5.0-isk.3] - 2026-12-18
+
 - `rsk flash` verifies fork releases against `IsayIsee/RS-Key` instead of
   upstream (rsk 0.3.60).
 - **Rollback and storage diagnostics (#158).** The firmware and
@@ -17140,6 +17142,7 @@ family that keeps the "enterprise" features in the open tree.
 
 [Unreleased]: https://github.com/TheMaxMur/RS-Key/compare/v0.5.0...HEAD
 [0.5.0]: https://github.com/TheMaxMur/RS-Key/compare/v0.4.11...v0.5.0
+[0.5.0-isk.3]: https://github.com/IsayIsee/RS-Key/releases/tag/v0.5.0-isk.3
 [0.5.0-isk.2]: https://github.com/IsayIsee/RS-Key/releases/tag/v0.5.0-isk.2
 [0.5.0-isk.1]: https://github.com/IsayIsee/RS-Key/releases/tag/v0.5.0-isk.1
 [0.4.11-isk.2]: https://github.com/IsayIsee/RS-Key/releases/tag/v0.4.11-isk.2
