@@ -26,7 +26,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 NAME = "rs-key-v9.9.9-default.uf2"
 IMAGE = b"UF2\nnot really an image\n"
 #: The Fulcio certificate's identity, less the ref the signing run was started from.
-SIGNER = "https://github.com/TheMaxMur/RS-Key/.github/workflows/release-build.yml"
+SIGNER = "https://github.com/IsayIsee/RS-Key/.github/workflows/release-build.yml"
 
 
 @pytest.fixture

@@ -94,6 +94,7 @@ Several features are available as [Nix presets](#nix-build-hermetic-no-dev-shell
 |---|---|
 | `advertise-pqc` | Advertises ML-DSA-87, -65 and -44 in FIDO getInfo. makeCredential can negotiate the algorithms with the flag off. |
 | `strong-pin` | Raises the FIDO PIN minimum from four to six code points and rejects common patterns. Also applies to the FIDO PIN policy on the display. |
+| `pinplus` | Token2 PIN+ complexity in place of the `strong-pin` patterns, over the same six-code-point minimum. An all-digit PIN may not step by a constant (`123456`, `000000`), read the same backwards, or repeat a digit more than three times in a row. Any other PIN needs ten code points from at least two of upper case, lower case, digits and symbols. Takes precedence over `strong-pin` and the `fips-profile` PIN rule when combined. |
 | `fips-profile` | Applies the strong PIN policy, removes FIDO secp256k1, refuses seed export, and restricts PIV management keys and algorithms. See [FIPS-style profile](guides/fips.md) for scope. |
 | `always-uv` | Compiles with CTAP `alwaysUv` enabled by default. A runtime override survives reboot, and authenticator reset restores the compiled default. With no configured PIN, CTAP2 requests that need verification return `PUAT_REQUIRED`. U2F is unavailable while `alwaysUv` is active unless configured built-in UV can protect it. |
 | `strict-up` | Requests presence even for a silent `up:false` getAssertion probe. The reply still leaves the UP flag clear for that probe. An allowList login can require a press for the probe and another for the assertion. |
@@ -115,7 +116,7 @@ selected, the build uses the defaults below.
 
 | Variable | Default | Accepted values and effect |
 |---|---|---|
-| `BOARD` | unset | `abrobot-4m`, `abrobot-16m`, `romu`, `seeed-xiao`, `tenstar-usb`, `waveshare-one`, `waveshare-touch-lcd`. Use the file stem, without `.toml`. |
+| `BOARD` | unset | `abrobot-4m`, `abrobot-16m`, `romu`, `seeed-xiao`, `tenstar-usb`, `token2-pico`, `waveshare-one`, `waveshare-touch-lcd`. Use the file stem, without `.toml`. |
 | `VIDPID` | `RSKey` | USB identity preset. `RSKey` is `0x1209:0xF1D2`. Other presets are `Pico`, `Dev`, `Yubikey5`, `YubikeyNeo`, `YubiHSM`, `NitroHSM`, `NitroFIDO2`, `NitroStart`, `NitroPro`, `Nitro3`, `Gnuk` and `GnuPG`. Use vendor presets for local interop. |
 | `USB_VID`, `USB_PID` | from preset | 16-bit IDs in decimal or `0xHHHH` form. Either half can override the preset independently. |
 | `USB_MANUFACTURER`, `USB_PRODUCT` | `RS-Key`, `RS-Key Security Key` for the default identity | Descriptor strings. An effective Yubico VID uses the built-in Yubico reader strings unless `EF_PHY` supplies a string override. |
@@ -128,6 +129,7 @@ selected, the build uses the defaults below.
 | `LED_ORDER` | `rgb` | `rgb` or `grb` wire order for addressable LEDs |
 | `LED_POWER_PIN` | `none` | `none` or GPIO 0–29, held high to power a gated LED rail. Use a pin distinct from the status LED and presence input. |
 | `MAX_LEDS` | `1` | `1..=64`. Compiled addressable LED capacity. The runtime LED count must fit it. |
+| `LED_IDLE_MS`, `LED_PROCESSING_MS`, `LED_TOUCH_MS`, `LED_BOOT_MS` | `500,500`, `50,50`, `1000,100`, `500,500` | `ON,OFF` in milliseconds, each `1..=10000`, for the on/off blink of each status: the `gpio` backend and the `legacy` effect. The build refuses a touch timing equal to the idle or processing one. Board files set them as `[led] idle_ms`, `processing_ms`, `touch_ms` and `boot_ms`. |
 | `USR_LED_PIN` | `none` | `none` or GPIO 0–29. Holds a separate onboard LED off. Must avoid the status LED, LED power and presence pins. Display builds require it unset. |
 | `USR_LED_ACTIVE_HIGH` | `0` | `1` for an active-high user LED. `0` holds an active-low LED off. |
 | `PRESENCE_PIN` | `bootsel` | `bootsel` or GPIO 0–29. Display builds use touchscreen presence and reject a GPIO presence pin. |

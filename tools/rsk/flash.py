@@ -30,12 +30,12 @@ from .secureboot import require_bootsel
 
 SUMS = "SHA256SUMS"
 BUNDLE = "SHA256SUMS.sigstore.json"
-REPO = "TheMaxMur/RS-Key"
+REPO = "IsayIsee/RS-Key"
 # The reusable builder signs and attests, not the release.yml that calls it.
 SIGNER_WORKFLOW = f"{REPO}/.github/workflows/release-build.yml"
 # The verify command docs/supply-chain.md and releases.md print, character for character
 # (test_flash holds both). Tag refs only: releases are cut from `v*` tags.
-IDENTITY_REGEXP = r"^https://github\.com/TheMaxMur/RS-Key/\.github/workflows/release-build\.yml@refs/tags/v.*$"
+IDENTITY_REGEXP = r"^https://github\.com/IsayIsee/RS-Key/\.github/workflows/release-build\.yml@refs/tags/v.*$"
 OIDC_ISSUER = "https://token.actions.githubusercontent.com"
 # The identity names a reusable workflow any repository may call; this pins the run
 # to REPO. cosign reads it from GithubWorkflowRepository, Fulcio's 1.3.6.1.4.1.57264.1.5.

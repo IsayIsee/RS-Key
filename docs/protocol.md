@@ -546,12 +546,15 @@ RS-Key implements:
   transports (§5.3). Interface configuration and host driver binding determine
   whether the smart-card interface is reachable. `pinComplexityPolicy`
   (`0x1B`) reports the effective PIN complexity policy.
-  `strong-pin` and `fips-profile` enable it by default; other builds start with
+  `strong-pin`, `fips-profile` and `pinplus` enable it by default; other builds start with
   `false`. An authenticated `setMinPINLength` request can enable it with
   subCommandParams key `4: true`. A false or absent key leaves it unchanged;
   only `authenticatorReset` restores the build default. The policy rejects
   periodic PINs, ascending/descending runs, at most two distinct code points,
   and the keypad-pattern denylist, on both host and trusted-display PIN changes.
+  A `pinplus` build applies Token2's PIN+ rule instead: an all-digit PIN with a
+  constant step, a palindrome or a digit four times in a row is refused, and any
+  other PIN needs ten code points from two of upper, lower, digit and symbol.
   Under `forcePINChange`, an unread current verifier returns `CTAP2_ERR_OTHER`
   (`0x7F`) and leaves the change pending; it cannot establish a different PIN.
   The optional `pinComplexityPolicyURL` (`0x1C`) is
@@ -1046,6 +1049,7 @@ every selector is supported. Probe read-only selectors individually.
 | `1E` | `01` | `00` | — | phy TLV blob (§7.1) | READ phy record; `6581` if the record cannot be read (never the never-written default — the host RMWs on this answer) |
 | `1E` | `02` | `00` | — | `free ‖ used ‖ kv_total ‖ nfiles ‖ flash_size` (5×BE4 = 20 B) | READ flash usage |
 | `1E` | `03` | `00` | — | `enabled(1) ‖ locked(1) ‖ bootkey_slot(1)` (`FF` = none) | READ secure-boot status; `locked` requires one trusted key, all other slots revoked, both debug disables, complete hardening and page-1/2 BL/NS lock copies |
+| `1E` | `03` | `01` | — | `enabled ‖ locked ‖ bootkey_slot ‖ page1 ‖ page2 ‖ hardening` (6 B) | READ the same summary and its policy checks, from `bcdDevice 0x0BFB` |
 | `1E` | `04` | `01` | — | `YYYY(BE2) Mon Day Wday Hour Min Sec` (8 B) | READ RTC (civil). January is month `0`, Sunday is weekday `0`. `6985` if unset |
 | `1E` | `04` | `02` | — | epoch seconds (BE4) | READ RTC (Unix); `6985` if unset |
 | `1E` | `06` | `00` | — | `required(1) ‖ version(1) ‖ capacity(1)` | READ anti-rollback state |
@@ -1059,7 +1063,18 @@ every selector is supported. Probe read-only selectors individually.
 | `20` | `00` | `00` | `"INITV2"` | — | Initialize wholly erased storage; physical confirmation required, occupied/active media refused; success queues a warm restart |
 | `20` | `01` | `00` | `"IMPORTV2"` | — | Explicitly trust and import readable legacy records; physical confirmation required; success queues a warm restart |
 
-For `1E/06`, `version` is the fused minimum epoch. `capacity` counts
+For `1E/03`, P2 `01` reports each page's full bootloader and Non-secure
+read-only lock copies (`01` complete, `00` incomplete, `FF` unreadable).
+`hardening` is `01` when all eight CRIT1 copies have both debug disables
+and full glitch detection, otherwise `00`. Unreadable CRIT1 or BOOT_FLAGS1
+rows return `6581` on this extended read. Older firmware ignores P2 and
+returns the original three bytes. Missing details are unknown. For example,
+`01 00 00 01 01 00` means Secure Boot is enabled on slot 0 with both page
+locks complete and hardening incomplete.
+
+For `1E/06`, `version` is the fused minimum epoch. After bitwise majority
+voting, the highest set bit across the two 24-bit words gives the epoch
+(one-based, zero if both words are clear). `capacity` counts
 the 48 OTP rollback bits. The highest epoch accepted by the signing workflow
 is **47**. The ROM can set `ROLLBACK_REQUIRED` when installing a versioned
 signed image. Rescue `1B/48` only sets that flag and checks that Secure Boot
@@ -1076,8 +1091,11 @@ operations answer `6581`; other applets cannot be selected. Normal FIDO/U2F,
 OTP and management dispatch stay closed. Setup returns `6985` for declined
 confirmation or incompatible state, `6581` for a storage failure, `6A86` for
 invalid selectors and `6A80` for a wrong magic payload. READ `1E/07` includes
-bit `0020` while storage authority remains under the pre-OTP root. Storage
-setup performs no OTP operation.
+bit `0020` while storage authority remains under the pre-OTP root or
+storage recovery prevents the seal passes from running. Unreadable key
+rows take precedence (`FFFE`). Older firmware also returned `FFFE` for
+storage recovery. Check `1E/08` for storage readiness. Storage setup
+performs no OTP operation.
 
 The firmware automatically completes page-58 sealing at boot, including devices
 previously fused without locking. Secure code validates keys/chaff, waits for

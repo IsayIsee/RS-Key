@@ -48,6 +48,12 @@ storage to turn it into a fresh device. The attended `rsk storage initialize`
 and `rsk storage import-legacy` commands remain recovery tools, with physical
 confirmation; normal initialization and upgrades do not need them.
 
+If both commands return `6581`, check `rsk storage status` and preserve
+the flash image. Both commands check for an interrupted import first.
+A damaged page marker can stop that check before either command writes.
+Older firmware can also report an unreadable OTP key in this state, even
+when the key is readable.
+
 Import trusts the legacy records currently readable. It cannot reconstruct a
 record already discarded by CRC or identify damage that already formed a valid
 legacy record. After activation, integrity is checked before codec interpretation;
@@ -189,6 +195,21 @@ can pipe to `jq`. Everything else is human-formatted text.
 rsk status --json | jq '.serial, .secure_boot, .fido.clientPin'
 rsk inventory list --json        # one JSON object per connected key, per line
 ```
+
+From firmware build `0x0BFB`, both commands report the page 1 and 2
+bootloader and Non-secure lock copies separately from hardening.
+`secure_boot.policy` contains `page1_lock_complete`, `page2_lock_complete`
+and `hardening_complete`. An unreadable page has a `null` result. An older
+firmware response leaves the whole policy object `null`.
+
+If Secure Boot is enabled and both locks are complete, an older device
+can still have [incomplete hardening](../production.md#completing-older-debug-hardening).
+`rsk secure-boot status` in BOOTSEL shows the individual debug flags.
+
+After a jump in rollback versions, older firmware can underreport the
+floor in `rsk status`. In BOOTSEL, `rsk secure-boot status` from rsk
+0.3.59 or later reads OTP directly and uses the highest set bit after
+majority voting, just as the boot ROM does.
 
 ### Irreversible actions
 

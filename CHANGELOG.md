@@ -38,6 +38,54 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 ## [Unreleased]
 
+- `rsk flash` verifies fork releases against `IsayIsee/RS-Key` instead of
+  upstream (rsk 0.3.60).
+- **Rollback and storage diagnostics (#158).** The firmware and
+  `rsk secure-boot status` now read the highest set rollback bit after
+  majority voting, including skipped versions. Rescue READ `1E/07` and
+  `1E/09` distinguish storage recovery (`0020`) from an unreadable fused
+  key (`FFFE`). `rsk otp status` explains the ambiguity on older firmware.
+  **bcdDevice → 0x0BFC**, rsk 0.3.59.
+- **Secure Boot status (#161).** `rsk status`, `rsk inventory list` and
+  `rsk-tui` show page 1 and 2 lock completeness separately from hardening.
+  Rescue READ `1E/03` with P2 `01` adds those details. P2 `00` retains
+  the three-byte reply. `rsk secure-boot status` warns when page 1 already
+  blocks further hardening through BOOTSEL. The `LOCKED` requirements are
+  unchanged. **bcdDevice → 0x0BFB**, rsk 0.3.58, rsk-tui 0.3.26.
+- **TUI dependencies.** rsk-tui 0.3.27 updates `ecdsa` to 0.17.1
+  (RUSTSEC-2026-0675) and `elliptic-curve` to 0.14.3, matching the
+  firmware and emulator.
+- Update `p521` to 0.14.1 for RUSTSEC-2026-0662 in the firmware, emulator, and
+  fuzz builds. **bcdDevice → 0x0BFA.**
+- **Build-time LED blink timing, and the Token2 Pico's status LED.** Four knobs,
+  `LED_IDLE_MS`, `LED_PROCESSING_MS`, `LED_TOUCH_MS` and `LED_BOOT_MS` (`ON,OFF`
+  in milliseconds, each `1..=10000`; board files: `[led] idle_ms` and so on), set
+  the on/off blink of the `gpio` backend and the `legacy` effect. The defaults are
+  the old fixed table, so other builds are unchanged. The build refuses a touch
+  timing equal to idle or processing, since on a single-colour LED the timing is
+  all that marks the touch prompt. `token2-pico` now drives the board's white LED
+  on GPIO25 (the WS2812-footprint part on GPIO22 does not light) with Token2's
+  shipped pattern: one 100 ms blink every 3 s when idle, 50/50 ms for touch, and
+  200/200 ms for processing. **bcdDevice → 0x0BF9.**
+- **Token2 Pico board preset.** `BOARD=token2-pico` selects 16 MiB flash, the
+  WS2812 LED on GPIO22, and BOOTSEL for user presence. **bcdDevice → 0x0BF8.**
+- Updated the TUI's test-only `serde_json` dependency to 1.0.157 to resolve three
+  RustSec advisories.
+- **`pinplus` build: Token2 PIN+ PIN complexity.** An opt-in Cargo feature that
+  enforces the rule of Token2's PIN+ keys, ported from their published applet
+  ([token2/pin_plus_firmware](https://github.com/token2/pin_plus_firmware),
+  `CustomFunction.java`). The floor is six code points, as in `strong-pin`. An
+  all-digit PIN is refused if every step between neighbours is the same
+  (`123456`, `654321`, `000000`, `1357`), if it is a palindrome (`123321`), or if
+  a digit appears more than three times in a row (`901111`). Any other PIN needs
+  at least ten code points from two of upper case, lower case, digits and
+  symbols; a non-ASCII code point counts as a symbol, and control characters are
+  refused. A higher `setMinPINLength` still applies to both. The rule runs on the
+  host `setPIN`/`changePIN` path and the trusted-display pad, getInfo
+  `pinComplexityPolicy` (`0x1B`) answers `true`, and it takes precedence over the
+  `strong-pin` shape rule when both features are on. The default build is
+  unchanged. **bcdDevice → 0x0BF7.**
+
 ## [0.5.0-isk.2] - 2026-12-10
 
 ### Security
